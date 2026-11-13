@@ -116,6 +116,55 @@ def narma(inputs: torch.Tensor, order: int = 10) -> torch.Tensor:
     return torch.tensor(y[1:], dtype=inputs.dtype)
 
 
+def henon_map(
+    length: int, a: float = 1.4, b: float = 0.3, start: tuple[float, float] = (0.0, 0.0)
+) -> torch.Tensor:
+    """Iterate the Hénon map: ``x' = 1 - a x² + y``, ``y' = b x``.
+
+    From Hénon, "A two-dimensional mapping with a strange attractor" (1976).
+
+    Args:
+        length: number of steps.
+        a: the a parameter.
+        b: the b parameter.
+        start: the initial ``(x, y)``.
+
+    Returns:
+        The ``(length, 2)`` trajectory after each step, not normalised.
+    """
+    x, y = start
+    points = []
+    for _ in range(length):
+        x, y = 1 - a * x**2 + y, b * x
+        points.append((x, y))
+    return torch.tensor(points)
+
+
+def logistic_map(length: int, r: float = 3.9, start: float = 0.5) -> torch.Tensor:
+    """Iterate the logistic map ``x' = r x (1 - x)``; ``r = 3.9`` is chaotic.
+
+    From May, "Simple mathematical models with very complicated dynamics" (1976).
+
+    Args:
+        length: number of steps.
+        r: the growth rate.
+        start: the initial ``x``, in ``(0, 1)``.
+
+    Returns:
+        The ``(length,)`` series after each step.
+
+    Raises:
+        ValueError: unless ``r > 0`` and ``0 < start < 1``.
+    """
+    if not (r > 0 and 0 < start < 1):
+        raise ValueError(f"Need r > 0 and 0 < start < 1, got r={r}, start={start}.")
+    x, points = start, []
+    for _ in range(length):
+        x = r * x * (1 - x)
+        points.append(x)
+    return torch.tensor(points)
+
+
 def _split_in_time(
     name: str,
     task: Task,

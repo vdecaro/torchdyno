@@ -2,7 +2,9 @@ import pytest
 import torch
 
 from torchdyno.benchmark import (
+    henon_map,
     load_ucr,
+    logistic_map,
     lorenz_benchmark,
     lorenz_system,
     mackey_glass,
@@ -65,6 +67,17 @@ def test_memory_capacity_targets_are_the_delayed_inputs():
     for k in range(1, 6):
         assert torch.equal(y[k:, 0, k - 1], x[:-k, 0, 0])
     assert isinstance(data.task.primary, MemoryCapacity)
+
+
+def test_maps_follow_their_equations_and_stay_bounded():
+    assert henon_map(2)[:, 0].tolist() == pytest.approx([1.0, 1 - 1.4])
+    assert henon_map(2)[1, 1].item() == pytest.approx(0.3)
+    assert henon_map(2000).abs().max() < 1.5
+    assert logistic_map(1).item() == pytest.approx(3.9 * 0.5 * 0.5)
+    series = logistic_map(2000)
+    assert series.shape == (2000,) and 0 < series.min() < series.max() < 1
+    with pytest.raises(ValueError, match="start"):
+        logistic_map(10, start=1.5)
 
 
 def test_ucr_and_uea_files_load_time_first_and_padded_with_nan(tmp_path):

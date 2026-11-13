@@ -7,6 +7,8 @@ from .conditions import (
 )
 from .dataset import BenchmarkDataset
 from .datasets import (
+    henon_map,
+    logistic_map,
     lorenz_benchmark,
     lorenz_system,
     mackey_glass,
@@ -32,7 +34,9 @@ __all__ = [
     "BenchmarkResult",
     "BenchmarkSpec",
     "conditions_table",
+    "henon_map",
     "load_ucr",
+    "logistic_map",
     "lorenz_benchmark",
     "lorenz_system",
     "mackey_glass",
