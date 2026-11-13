@@ -15,6 +15,7 @@ from torchdyno.benchmark import (
     mackey_glass,
     mackey_glass_benchmark,
     memory_capacity_benchmark,
+    mso,
     multiscroll,
     narma,
     narma_benchmark,
@@ -170,6 +171,16 @@ def test_kuramoto_sivashinsky_conserves_the_mean_and_stays_bounded():
         kuramoto_sivashinsky(10, n=63)
     with pytest.raises(ValueError, match="shape"):
         kuramoto_sivashinsky(10, n=64, start=torch.zeros(32))
+
+
+def test_mso_adds_the_first_k_sines():
+    t = torch.arange(50, dtype=torch.float64)
+    expected = torch.sin(0.2 * t) + torch.sin(0.311 * t)
+    torch.testing.assert_close(mso(50).double(), expected, rtol=0, atol=1e-6)
+    assert mso(50, k=8).shape == (50,)
+    for k in (0, 9):
+        with pytest.raises(ValueError, match="k must be"):
+            mso(10, k=k)
 
 
 def test_ucr_and_uea_files_load_time_first_and_padded_with_nan(tmp_path):

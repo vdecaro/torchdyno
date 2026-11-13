@@ -1,4 +1,4 @@
-"""Synthetic benchmarks: chaotic systems, NARMA and memory capacity, split in time."""
+"""Synthetic benchmarks: chaotic systems, oscillators, NARMA and memory capacity."""
 
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from torch import Tensor
+
+_MSO_FREQUENCIES = (0.2, 0.311, 0.42, 0.51, 0.63, 0.74, 0.85, 0.97)
 
 
 def lorenz_system(
@@ -441,6 +443,30 @@ def kuramoto_sivashinsky(
         v = e * v + nv * f1 + 2 * (na + nb) * f2 + nonlinear(c) * f3
         fields.append(torch.fft.ifft(v).real)
     return torch.stack(fields).to(torch.get_default_dtype())
+
+
+def mso(length: int, k: int = 2) -> torch.Tensor:
+    """Multiple superimposed oscillators: ``Σ_i sin(f_i t)`` for ``t = 0, 1, ...``.
+
+    The ``f_i`` are the first ``k`` of ``0.2, 0.311, 0.42, 0.51, 0.63, 0.74, 0.85,
+    0.97``, the MSO-k tasks of Jaeger et al., "Optimization and applications of
+    echo state networks with leaky-integrator neurons" (2007).
+
+    Args:
+        length: number of samples.
+        k: how many oscillators to add, from 1 to 8.
+
+    Returns:
+        The ``(length,)`` series, not normalised.
+
+    Raises:
+        ValueError: unless ``1 <= k <= 8``.
+    """
+    if not 1 <= k <= len(_MSO_FREQUENCIES):
+        raise ValueError(f"k must be in [1, {len(_MSO_FREQUENCIES)}], got {k}.")
+    t = torch.arange(length, dtype=torch.float64)[:, None]
+    waves = torch.sin(t * torch.tensor(_MSO_FREQUENCIES[:k], dtype=torch.float64))
+    return waves.sum(-1).to(torch.get_default_dtype())
 
 
 def _split_in_time(
