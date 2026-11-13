@@ -154,6 +154,28 @@ def cycle(weight: float) -> Init:
     return init
 
 
+def line(weight: float) -> Init:
+    """Initialise a square matrix as a delay line: unit ``i`` feeds unit ``i + 1``.
+
+    The ring of [`cycle()`][torchdyno.matrices.cycle] without the connection
+    that closes it, so the last unit feeds no one and every eigenvalue is zero.
+
+    Args:
+        weight: the weight of every connection in the line.
+
+    Returns:
+        An in-place initialiser.
+    """
+
+    def init(tensor: Tensor) -> Tensor:
+        with torch.no_grad():
+            tensor.zero_()
+            units = torch.arange(1, tensor.shape[0], device=tensor.device)
+            return tensor.index_put_((units, units - 1), tensor.new_tensor(weight))
+
+    return init
+
+
 def spectral(init: Init, rho: float) -> Init:
     """Apply ``init``, then rescale the square matrix to spectral radius ``rho``.
 

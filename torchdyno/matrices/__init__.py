@@ -20,6 +20,7 @@ from .diagonal import Diagonal
 from .init import (
     bernoulli,
     cycle,
+    line,
     normal,
     polar,
     spectral,
@@ -42,6 +43,7 @@ __all__ = [
     "bernoulli",
     "cycle",
     "effective_spectral_radius",
+    "line",
     "normal",
     "polar",
     "spectral",

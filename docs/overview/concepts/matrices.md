@@ -73,6 +73,7 @@ TorchDyno adds these, some of which wrap another initialiser.
 | [`polar()`][torchdyno.matrices.polar] | complex entries `r e^(iθ)`, the modulus `r` and the phase `θ` uniform on their ranges, e.g. the eigenvalues of a complex diagonal reservoir |
 | [`bernoulli()`][torchdyno.matrices.bernoulli] | `+1` with probability `p`, else `-1` |
 | [`cycle()`][torchdyno.matrices.cycle] | a ring: unit `i` feeds unit `i + 1`, every connection of one weight |
+| [`line()`][torchdyno.matrices.line] | a delay line: the ring without the connection that closes it |
 | [`spectral()`][torchdyno.matrices.spectral] | the draw of another initialiser, rescaled to a spectral radius |
 
 [`spectral()`][torchdyno.matrices.spectral] wraps another initialiser, which is how a
@@ -93,7 +94,8 @@ print(spectral_radius(reservoir), spectral_radius(ring))  # 0.9 0.9
 !!! note
 
     `spectral` raises `ValueError` when the draw has only zero eigenvalues,
-    such as a delay line, because no scale gives it a spectral radius.
+    such as a [`line()`][torchdyno.matrices.line], because no scale gives it a
+    spectral radius.
     `spectral_radius` returns the largest absolute eigenvalue of any square
     matrix, `nn.Linear` included, to check what an initialiser produced.
 

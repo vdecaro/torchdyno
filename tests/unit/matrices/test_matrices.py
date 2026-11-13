@@ -12,6 +12,7 @@ from torchdyno.matrices import (
     bernoulli,
     cycle,
     effective_spectral_radius,
+    line,
     normal,
     polar,
     spectral,
@@ -82,6 +83,11 @@ def test_cycle_is_a_ring_with_its_weight_as_spectral_radius():
     torch.testing.assert_close(ring.weight.detach(), expected)
     assert spectral_radius(ring) == pytest.approx(0.7)
     assert spectral_radius(nn.Linear(4, 4)) > 0
+
+
+def test_line_is_the_ring_without_its_last_connection():
+    delay = Dense(5, 5, init=line(0.7)).weight.detach()
+    torch.testing.assert_close(delay, 0.7 * torch.diag(torch.ones(4), -1))
 
 
 def test_bernoulli_draws_signs():
