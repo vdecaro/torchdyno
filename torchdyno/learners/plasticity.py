@@ -23,23 +23,29 @@ if TYPE_CHECKING:
 
 
 class IntrinsicPlasticity:
-    """Push every tanh unit of a model toward a Gaussian output distribution.
+    """Push every tanh or sigmoid unit of a model toward a target output distribution.
 
-    From Schrauwen et al., "Improving reservoirs using intrinsic plasticity"
-    (2008). A cell takes part if it has a per-unit ``gain`` and ``bias`` and a
-    ``preactivation(u, h)``, and its activation is tanh, as for
-    [`LeakyCell`][torchdyno.sequence.LeakyCell]. Each unit's activation
-    ``h = tanh(g x + c)``, with ``x`` the cell's preactivation, is moved toward
-    ``N(mu, sigma²)`` by the closed-form gradients of the KL divergence::
+    A cell takes part if it has a per-unit ``gain`` and ``bias`` and a
+    ``preactivation(u, h)``, as [`LeakyCell`][torchdyno.sequence.LeakyCell] does.
+    Each unit's activation ``h = φ(g x + c)``, with ``x`` the cell's
+    preactivation, is moved toward a target distribution by the closed-form
+    gradients of the KL divergence. A tanh unit targets ``N(mu, sigma²)``, as
+    in Schrauwen et al., "Improving reservoirs using intrinsic plasticity"
+    (2008)::
 
         dc = -mu / sigma² + h / sigma² (2 sigma² + 1 - h² + mu h)
-        dg = -1 / g + dc x
 
-    applied online, unit by unit, after every timestep and averaged over the
-    batch: ``c -= lr dc`` and ``g -= lr dg``. It is unsupervised (targets are
-    ignored) and changes only the gains and biases, even if they are frozen to
-    backprop. Fit the readout afterwards, e.g. with
-    [`Ridge`][torchdyno.learners.Ridge].
+    and a sigmoid unit the exponential distribution of mean ``mu``, as in
+    Triesch, "Synergies between intrinsic and synaptic plasticity in
+    individual model neurons" (2005)::
+
+        dc = -1 + (2 + 1 / mu) h - h² / mu
+
+    both with ``dg = -1 / g + dc x``, applied online, unit by unit, after every
+    timestep and averaged over the batch: ``c -= lr dc`` and ``g -= lr dg``. It
+    is unsupervised (targets are ignored) and changes only the gains and
+    biases, even if they are frozen to backprop. Fit the readout afterwards,
+    e.g. with [`Ridge`][torchdyno.learners.Ridge].
     """
 
     def __init__(
@@ -49,8 +55,8 @@ class IntrinsicPlasticity:
 
         Args:
             lr: the step size.
-            mu: the target mean of the activations.
-            sigma: the target standard deviation of the activations.
+            mu: the target mean of the activations; positive for sigmoid units.
+            sigma: the target standard deviation of tanh units.
             epochs: passes over ``train``.
 
         Raises:
@@ -69,7 +75,7 @@ class IntrinsicPlasticity:
         train: Iterable[tuple[Tensor, Tensor]],
         val: Iterable[tuple[Tensor, Tensor]] | None = None,  # noqa: ARG002
     ) -> FitResult:
-        """Adapt every tanh cell of ``model`` on the inputs of ``train``.
+        """Adapt every tanh or sigmoid cell of ``model`` on the inputs of ``train``.
 
         Args:
             model: the model; every cell with a ``gain``, a ``bias`` and a
@@ -81,7 +87,8 @@ class IntrinsicPlasticity:
             The RNG state at the start.
 
         Raises:
-            ValueError: if the model has no such cell, or one is not tanh.
+            ValueError: if the model has no such cell, one is neither tanh nor
+                sigmoid, or one is sigmoid and ``mu`` is not positive.
         """
         cells = [m for m in model.modules() if _adaptable(m)]
         if not cells:
@@ -89,8 +96,14 @@ class IntrinsicPlasticity:
                 "Intrinsic plasticity needs a cell with a gain, a bias and "
                 "preactivation(u, h), such as LeakyCell."
             )
-        if not all(_is_tanh(getattr(cell, "activation", None)) for cell in cells):
-            raise ValueError("Intrinsic plasticity needs tanh activations.")
+        activations = [getattr(cell, "activation", None) for cell in cells]
+        if not all(_is_tanh(f) or _is_sigmoid(f) for f in activations):
+            raise ValueError("Intrinsic plasticity needs tanh or sigmoid activations.")
+        if any(map(_is_sigmoid, activations)) and not self.mu > 0:
+            raise ValueError(
+                f"Sigmoid units target an exponential distribution, whose mean mu "
+                f"must be > 0, got {self.mu}."
+            )
         rng = get_rng_state()
         handles = [cell.register_forward_hook(self._adapt) for cell in cells]
         try:
@@ -106,9 +119,12 @@ class IntrinsicPlasticity:
     def _adapt(self, cell: Any, args: tuple[Tensor, Tensor], _: Tensor) -> None:
         """One online step on the units of ``cell``, after it ran a timestep."""
         x = cell.preactivation(*args)
-        h = torch.tanh(cell.gain * x + cell.bias)
-        var = self.sigma**2
-        bias = -self.mu / var + (h / var) * (2 * var + 1 - h**2 + self.mu * h)
+        h = cell.activation(cell.gain * x + cell.bias)
+        if _is_sigmoid(cell.activation):
+            bias = -1 + (2 + 1 / self.mu) * h - h**2 / self.mu
+        else:
+            var = self.sigma**2
+            bias = -self.mu / var + (h / var) * (2 * var + 1 - h**2 + self.mu * h)
         gain = -1 / cell.gain + bias * x
         cell.bias.sub_(self.lr * bias.mean(0))
         cell.gain.sub_(self.lr * gain.mean(0))
@@ -122,3 +138,10 @@ def _adaptable(module: nn.Module) -> bool:
 def _is_tanh(activation: object) -> bool:
     """Whether ``activation`` is one of torch's tanh functions or modules."""
     return activation in (torch.tanh, F.tanh) or isinstance(activation, torch.nn.Tanh)
+
+
+def _is_sigmoid(activation: object) -> bool:
+    """Whether ``activation`` is one of torch's sigmoid functions or modules."""
+    return activation in (torch.sigmoid, F.sigmoid) or isinstance(
+        activation, torch.nn.Sigmoid
+    )

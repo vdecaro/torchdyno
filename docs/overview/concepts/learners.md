@@ -18,7 +18,7 @@ ridge regression or trained by backprop by choosing the learner alone.
 | [`RLS`][torchdyno.learners.RLS] | a linear readout online, one sample at a time | `l2`, `washout`, `forgetting` |
 | [`FORCE`][torchdyno.learners.FORCE] | the readout of a [`FeedbackCell`][torchdyno.sequence.FeedbackCell], while the loop runs | `l2`, `washout`, `forgetting` |
 | [`Backprop`][torchdyno.learners.Backprop] | every parameter that requires grad, by gradient descent | `loss_fn`, `optimizer`, `lr`, `epochs`, `scheduler`, `clip` |
-| [`IntrinsicPlasticity`][torchdyno.learners.IntrinsicPlasticity] | the gains and biases of tanh units, toward a Gaussian output | `lr`, `mu`, `sigma`, `epochs` |
+| [`IntrinsicPlasticity`][torchdyno.learners.IntrinsicPlasticity] | the gains and biases of tanh or sigmoid units, toward a Gaussian or exponential output | `lr`, `mu`, `sigma`, `epochs` |
 | [`SynapticPlasticity`][torchdyno.learners.SynapticPlasticity] | the recurrent weights, by a local Oja, Hebbian or BCM rule | `rule`, `lr`, `theta`, `normalize`, `epochs` |
 | [`QuantileBias`][torchdyno.learners.QuantileBias] | the biases of random convolutions, from quantiles of their outputs | `conv` |
 | [`Chain`][torchdyno.learners.Chain] | several learners, one after the other | the learners, in order |
@@ -218,10 +218,11 @@ trains the whole model, as in [coRNN](../examples/cornn.md) and
 ## Adapting the parts
 
 [`IntrinsicPlasticity`][torchdyno.learners.IntrinsicPlasticity] is unsupervised: it ignores the
-targets and moves each tanh unit's gain and bias online so that its activation
-approaches `N(mu, sigma²)`. A cell takes part if it has a per-unit `gain`
-and `bias`, a `preactivation(u, h)` and a tanh activation, as a
-[`LeakyCell`][torchdyno.sequence.LeakyCell] does. It changes only the gains and
+targets and moves each unit's gain and bias online so that its activation
+approaches a target distribution: `N(mu, sigma²)` for a tanh unit, the
+exponential of mean `mu` for a sigmoid one. A cell takes part if it has a
+per-unit `gain` and `bias`, a `preactivation(u, h)` and a tanh or sigmoid
+activation, as a [`LeakyCell`][torchdyno.sequence.LeakyCell] does. It changes only the gains and
 biases, even if they are frozen. Fit the readout afterwards.
 [Intrinsic plasticity](../examples/esn_plasticity.md) shows the saturated units it repairs.
 
