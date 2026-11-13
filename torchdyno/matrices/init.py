@@ -303,3 +303,40 @@ def spectral(init: Init, rho: float) -> Init:
             return tensor.mul_(rho / radius)
 
     return rescaled
+
+
+def fast_spectral(rho: float, connectivity: float = 1.0) -> Init:
+    """Initialise to a spectral radius of about ``rho`` without computing eigenvalues.
+
+    From Gallicchio, Micheli and Pedrelli, "Fast spectral radius initialization
+    for recurrent neural networks" (2020): each entry exists with probability
+    ``connectivity`` and is drawn from ``U(-a, a)``, with ``a = rho sqrt(3 /
+    (connectivity n))``, so the eigenvalues of a large ``n x n`` matrix fill the
+    disc of radius ``rho``. Unlike [`spectral()`][torchdyno.matrices.spectral] it
+    computes no eigenvalue, which suits matrices too large for that; the
+    smaller the matrix, the rougher the radius.
+
+    Args:
+        rho: the target spectral radius.
+        connectivity: the probability that an entry is nonzero.
+
+    Returns:
+        An in-place initialiser.
+
+    Raises:
+        ValueError: if ``rho`` is not positive or ``connectivity`` is outside
+            ``(0, 1]``.
+    """
+    if not rho > 0:
+        raise ValueError(f"rho must be > 0, got {rho}.")
+    if not 0 < connectivity <= 1:
+        raise ValueError(f"connectivity must be in (0, 1], got {connectivity}.")
+
+    def init(tensor: Tensor) -> Tensor:
+        bound = rho * math.sqrt(3 / (connectivity * tensor.shape[0]))
+        with torch.no_grad():
+            nn.init.uniform_(tensor, -bound, bound)
+            kept = torch.rand(tensor.shape, device=tensor.device) < connectivity
+            return tensor.mul_(kept)
+
+    return init

@@ -77,9 +77,12 @@ TorchDyno adds these, some of which wrap another initialiser.
 | [`cluster()`][torchdyno.matrices.cluster] | equal groups of units, connected with probability `p_in` inside a group and `p_out` across |
 | [`small_world()`][torchdyno.matrices.small_world] | a Watts-Strogatz graph: a ring lattice of `neighbours`, each link rewired with probability `rewire` |
 | [`spectral()`][torchdyno.matrices.spectral] | the draw of another initialiser, rescaled to a spectral radius |
+| [`fast_spectral()`][torchdyno.matrices.fast_spectral] | sparse `U(-a, a)` entries whose spectral radius is about `rho` for a large matrix, with no eigenvalue computed |
 
 [`spectral()`][torchdyno.matrices.spectral] wraps another initialiser, which is how a
 reservoir gets its spectral radius whatever its sparsity or distribution.
+[`fast_spectral()`][torchdyno.matrices.fast_spectral] skips the eigenvalues, which
+suits reservoirs of thousands of units, at the cost of an approximate radius.
 `cluster()` and `small_world()` take the initialiser of their weights,
 `N(0, 1)` by default.
 Complex matrices draw their real and imaginary parts independently, except
@@ -94,10 +97,11 @@ sparse = Dense(100, 100, init=spectral(lambda w: nn.init.sparse_(w, 0.9), 0.9))
 ring = Dense(100, 100, init=cycle(0.9))
 print(spectral_radius(reservoir), spectral_radius(ring))  # 0.9 0.9
 
-from torchdyno.matrices import cluster, small_world
+from torchdyno.matrices import cluster, fast_spectral, small_world
 
 modular = Dense(90, 90, init=spectral(cluster(3, p_in=0.2, p_out=0.01), 0.9))
 lattice = Dense(100, 100, init=spectral(small_world(4, rewire=0.1), 0.9))
+large = Dense(2000, 2000, init=fast_spectral(0.9, connectivity=0.01))
 ```
 
 !!! note
