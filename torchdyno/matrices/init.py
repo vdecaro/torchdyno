@@ -219,6 +219,61 @@ def cluster(
     return groups
 
 
+def small_world(
+    neighbours: int = 2, rewire: float = 0.1, init: Init | None = None
+) -> Init:
+    """Initialise a square matrix as a small-world graph.
+
+    From Watts and Strogatz, "Collective dynamics of 'small-world' networks"
+    (1998): every unit starts connected both ways to its ``neighbours`` nearest
+    units on a ring, half on each side. Then each of these links moves, with
+    probability ``rewire``, from one of its two units to another unit chosen at
+    random among those that unit is not connected to yet.
+
+    Args:
+        neighbours: the even number of ring neighbours of every unit.
+        rewire: the probability that a link moves.
+        init: the initialiser of the weights; ``N(0, 1)`` by default.
+
+    Returns:
+        An in-place initialiser, which raises ``ValueError`` unless there are
+        more units than ``neighbours``.
+
+    Raises:
+        ValueError: if ``neighbours`` is odd or negative, or ``rewire`` is
+            outside ``[0, 1]``.
+    """
+    if neighbours < 0 or neighbours % 2:
+        raise ValueError(f"neighbours must be even and >= 0, got {neighbours}.")
+    if not 0 <= rewire <= 1:
+        raise ValueError(f"rewire must be in [0, 1], got {rewire}.")
+
+    def graph(tensor: Tensor) -> Tensor:
+        units = tensor.shape[0]
+        if units <= neighbours:
+            raise ValueError(
+                f"Need more units than the {neighbours} neighbours, got {units}."
+            )
+        (init or normal(1.0))(tensor)
+        ring = torch.arange(units)
+        offsets = torch.arange(1, neighbours // 2 + 1)[:, None]
+        heads, tails = ((ring + offsets) % units).flatten(), ring.repeat(len(offsets))
+        linked = torch.zeros(units, units, dtype=torch.bool)
+        linked[heads, tails] = linked[tails, heads] = True
+        for head, tail in zip(heads, tails, strict=True):
+            if torch.rand(()) >= rewire:
+                continue
+            free = (~linked[head]).logical_and_(ring != head).nonzero().flatten()
+            if len(free):
+                new = free[torch.randint(len(free), ())]
+                linked[head, tail] = linked[tail, head] = False
+                linked[head, new] = linked[new, head] = True
+        with torch.no_grad():
+            return tensor.mul_(linked.to(tensor.device))
+
+    return graph
+
+
 def spectral(init: Init, rho: float) -> Init:
     """Apply ``init``, then rescale the square matrix to spectral radius ``rho``.
 

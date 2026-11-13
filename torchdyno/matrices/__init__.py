@@ -24,6 +24,7 @@ from .init import (
     line,
     normal,
     polar,
+    small_world,
     spectral,
     uniform,
 )
@@ -48,6 +49,7 @@ __all__ = [
     "line",
     "normal",
     "polar",
+    "small_world",
     "spectral",
     "spectral_radius",
     "to_dense",

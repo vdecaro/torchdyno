@@ -16,6 +16,7 @@ from torchdyno.matrices import (
     line,
     normal,
     polar,
+    small_world,
     spectral,
     spectral_radius,
     to_dense,
@@ -107,6 +108,18 @@ def test_cluster_connects_inside_and_across_groups_by_their_probabilities():
     inside = torch.block_diag(*[torch.ones(100, 100)] * 3).bool()
     assert linked[inside].float().mean().item() == pytest.approx(0.5, abs=0.02)
     assert linked[~inside].float().mean().item() == pytest.approx(0.1, abs=0.02)
+
+
+def test_small_world_rewires_a_ring_lattice_keeping_every_link():
+    torch.manual_seed(0)
+    lattice = Dense(10, 10, init=small_world(4, rewire=0.0)).weight.detach() != 0
+    apart = (torch.arange(10)[:, None] - torch.arange(10)).abs()
+    on_ring = torch.minimum(apart, 10 - apart)
+    assert torch.equal(lattice, (on_ring >= 1) & (on_ring <= 2))
+    rewired = Dense(10, 10, init=small_world(4, rewire=1.0)).weight.detach() != 0
+    assert not torch.equal(rewired, lattice)
+    assert torch.equal(rewired, rewired.T) and rewired.sum() == lattice.sum()
+    assert not rewired.diagonal().any()
 
 
 def test_effective_spectral_radius_mixes_the_identity_by_the_leak():
@@ -268,6 +281,9 @@ INVALID = {
     "no clusters": (lambda: cluster(0), ">= 1"),
     "cluster p": (lambda: cluster(3, p_in=1.5), r"\[0, 1\]"),
     "uneven clusters": (lambda: Dense(10, 10, init=cluster(3)), "multiple"),
+    "odd neighbours": (lambda: small_world(3), "even"),
+    "rewire p": (lambda: small_world(2, rewire=-0.1), r"\[0, 1\]"),
+    "too few units": (lambda: Dense(4, 4, init=small_world(4)), "more units"),
 }
 
 
