@@ -39,6 +39,46 @@ class MSE(Metric):
         return torch.mean((pred - target) ** 2).item()
 
 
+class RMSE(Metric):
+    """Root mean squared error."""
+
+    def __call__(self, pred: Tensor, target: Tensor) -> float:
+        """Score ``pred`` against ``target``.
+
+        Args:
+            pred: the predictions.
+            target: the targets, same shape as ``pred``.
+
+        Returns:
+            The square root of the mean squared error.
+
+        Raises:
+            ValueError: if the shapes differ.
+        """
+        require_same_shape(pred, target)
+        return torch.mean((pred - target) ** 2).sqrt().item()
+
+
+class MAE(Metric):
+    """Mean absolute error."""
+
+    def __call__(self, pred: Tensor, target: Tensor) -> float:
+        """Score ``pred`` against ``target``.
+
+        Args:
+            pred: the predictions.
+            target: the targets, same shape as ``pred``.
+
+        Returns:
+            The mean absolute error.
+
+        Raises:
+            ValueError: if the shapes differ.
+        """
+        require_same_shape(pred, target)
+        return torch.mean((pred - target).abs()).item()
+
+
 class NRMSE(Metric):
     """Normalized RMSE: ``sqrt(mse / (var(target) + eps))``, averaged over outputs.
 

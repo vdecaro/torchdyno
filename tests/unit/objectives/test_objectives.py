@@ -3,8 +3,10 @@ import torch
 
 from torchdyno.objectives import (
     F1,
+    MAE,
     MSE,
     NRMSE,
+    RMSE,
     Accuracy,
     BalancedAccuracy,
     ConfusionMatrix,
@@ -24,6 +26,9 @@ def test_regression_metrics():
         1.0 / target.var(unbiased=False).sqrt().item()
     )
     assert NRMSE()(target, target) == 0.0
+    off = target + torch.tensor([1.0, -1.0, 3.0, -3.0])
+    assert RMSE()(off, target) == pytest.approx(5**0.5)
+    assert MAE()(off, target) == 2.0
 
 
 def test_nrmse_normalises_each_output_by_its_own_variance():
@@ -57,7 +62,7 @@ def test_classification_task():
     assert task.primary.mode == "max"
 
 
-@pytest.mark.parametrize("score", [MSE(), NRMSE(), Regression().loss])
+@pytest.mark.parametrize("score", [MSE(), RMSE(), MAE(), NRMSE(), Regression().loss])
 def test_regression_scores_reject_targets_of_another_shape(score):
     target = torch.randn(8)
     with pytest.raises(ValueError, match="same shape"):
