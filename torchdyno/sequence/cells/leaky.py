@@ -25,7 +25,10 @@ class LeakyCell(Cell):
     """A leaky-integrator unit: ``h' = (1 - a) h + a φ(g ⊙ (B u + W h) + c)``.
 
     The gain ``g`` and bias ``c`` start at one and zero, an exact no-op, and
-    change only under intrinsic plasticity or backprop.
+    change only under intrinsic plasticity or backprop. A ``retain`` matrix ``O``
+    maps the state that is kept, ``(1 - a) O h``: with an orthogonal ``O`` the
+    cell is the edge-of-stability echo state network of Ceni and Gallicchio,
+    "Edge of stability echo state network" (2024), whose proximity is ``a``.
     """
 
     leak: float | Tensor
@@ -36,6 +39,7 @@ class LeakyCell(Cell):
         recurrent: LinearMap,
         leak: float | Tensor = 1.0,
         activation: Callable[[Tensor], Tensor] = torch.tanh,
+        retain: LinearMap | None = None,
     ):
         """Initializes the cell.
 
@@ -45,6 +49,9 @@ class LeakyCell(Cell):
             leak: the leak rate ``a``: a constant, or a per-unit tensor kept as
                 a buffer.
             activation: the activation ``φ``.
+            retain: the matrix ``O`` applied to the kept state, e.g. a frozen
+                ``Dense(n, n, init=nn.init.orthogonal_)``; ``None`` keeps it as
+                it is.
 
         Raises:
             ValueError: if a matrix or the leak does not match the state, or the
@@ -57,6 +64,9 @@ class LeakyCell(Cell):
         size = recurrent.out_features
         _width("recurrent.in_features", recurrent.in_features, size)
         _width("input.out_features", input.out_features, size)
+        if retain is not None:
+            _width("retain.in_features", retain.in_features, size)
+            _width("retain.out_features", retain.out_features, size)
         if isinstance(leak, torch.Tensor) and leak.numel() != 1:
             _width("leak", leak.shape[-1], size)
         self.input = input
@@ -66,6 +76,7 @@ class LeakyCell(Cell):
         else:
             self.leak = leak
         self.activation = activation
+        self.retain = retain
         self.state_size = recurrent.out_features
         weight = next(recurrent.parameters(), None)
         dtype = torch.get_default_dtype() if weight is None else weight.dtype
@@ -95,4 +106,5 @@ class LeakyCell(Cell):
             The new state.
         """
         drive = self.activation(self.gain * self.preactivation(u, h) + self.bias)
-        return (1 - self.leak) * h + self.leak * drive
+        kept = h if self.retain is None else self.retain(h)
+        return (1 - self.leak) * kept + self.leak * drive

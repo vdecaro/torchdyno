@@ -10,6 +10,7 @@ from tests.unit.compositions import (
     adadiag,
     cfc,
     cornn,
+    es2n,
     reservoir,
     scn,
 )
@@ -104,6 +105,24 @@ def test_reservoir():
     _assert_matches(
         layer, _reservoir_step(layer.cell), torch.randn(20, 3, 2, dtype=DTYPE)
     )
+
+
+def test_es2n_keeps_the_state_through_an_orthogonal_matrix():
+    torch.manual_seed(0)
+    layer = es2n(proximity=0.1, dtype=DTYPE)
+    cell = layer.cell
+    w_in, b, w, o = (
+        cell.input.weight,
+        cell.input.bias,
+        cell.recurrent.weight,
+        cell.retain.weight,
+    )
+    torch.testing.assert_close(o @ o.T, torch.eye(16, dtype=DTYPE))
+
+    def step(u, h):
+        return 0.9 * h @ o.T + 0.1 * torch.tanh(u @ w_in.T + b + h @ w.T)
+
+    _assert_matches(layer, step, torch.randn(20, 3, 2, dtype=DTYPE))
 
 
 def test_deep_reservoir_reads_every_layer_or_the_last():
@@ -212,6 +231,7 @@ def test_tensor_hyperparameters_follow_the_cell(make, name):
 
 
 MISMATCHED = {
+    "leaky retain": lambda: LeakyCell(Dense(2, 4), Dense(4, 4), retain=Dense(4, 3)),
     "field input": lambda: LeakyField(Dense(2, 3), Dense(4, 4)),
     "field recurrent": lambda: LeakyField(Dense(2, 4), Dense(3, 4)),
     "field coupling": lambda: LeakyField(Dense(2, 4), Dense(4, 4), Dense(4, 3)),

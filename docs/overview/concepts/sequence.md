@@ -25,7 +25,7 @@ independently.
 
 | Cell | Update | Composes |
 |---|---|---|
-| [`LeakyCell`][torchdyno.sequence.LeakyCell] | a leaky integrator `h' = (1 - a) h + a φ(g ⊙ (B u + W h) + c)` | echo state networks |
+| [`LeakyCell`][torchdyno.sequence.LeakyCell] | a leaky integrator `h' = (1 - a) h + a φ(g ⊙ (B u + W h) + c)`, the kept `h` optionally through a matrix `O` | echo state networks, ES2N |
 | [`EulerCell`][torchdyno.sequence.EulerCell] | an Euler step `h' = h + ε ⊙ f(u, h)` of a vector field, e.g. [`LeakyField`][torchdyno.sequence.LeakyField] | AdaDiag, SCN |
 | [`OscillatorCell`][torchdyno.sequence.OscillatorCell] | coupled damped oscillators, positions and velocities side by side | coRNN |
 | [`ClosedFormCell`][torchdyno.sequence.ClosedFormCell] | a closed-form continuous-time update from a backbone | CfC |
@@ -75,6 +75,20 @@ print(states.shape)
 A leak below one makes the state a slow average of what the cell would
 otherwise compute, which suits slow signals; one is a memoryless update of the
 input and the previous state.
+
+A `retain` matrix `O` maps the state that is kept, `(1 - a) O h`. A frozen
+orthogonal one makes the edge-of-stability echo state network (ES2N) of Ceni
+and Gallicchio, whose proximity is the leak:
+
+```python
+es2n_cell = LeakyCell(
+    input=Dense(2, 64, init=uniform(1.0)),
+    recurrent=Dense(64, 64, init=spectral(uniform(1.0), 0.9)),
+    leak=0.1,
+    retain=Dense(64, 64, init=nn.init.orthogonal_).requires_grad_(False),
+)
+print(Recurrent(es2n_cell)(x).shape)  # (100, 4, 64)
+```
 
 ### Continuous-time cells
 

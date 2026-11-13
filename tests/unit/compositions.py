@@ -69,6 +69,19 @@ def reservoir(features=2, size=16, leak=0.5, rho=0.9, dtype=torch.float32):
     )
 
 
+def es2n(features=2, size=16, proximity=0.1, rho=0.9, dtype=torch.float32):
+    return Recurrent(
+        LeakyCell(
+            input=Dense(
+                features, size, init=uniform(0.9), bias=uniform(0.9), dtype=dtype
+            ),
+            recurrent=Dense(size, size, init=spectral(uniform(1.0), rho), dtype=dtype),
+            leak=proximity,
+            retain=Dense(size, size, init=nn.init.orthogonal_, dtype=dtype),
+        )
+    )
+
+
 def lru(features=2, modes=8, dtype=torch.float32):
     return Recurrent(
         LinearDiagonalCell(
@@ -131,6 +144,7 @@ COMPOSITIONS = {
     "adadiag": adadiag,
     "scn": scn,
     "reservoir": reservoir,
+    "es2n": es2n,
     "lru": lru,
     "paralesn": paralesn,
     "s4d": s4d,
