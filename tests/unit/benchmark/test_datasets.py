@@ -6,6 +6,7 @@ import torch
 from torchdyno.benchmark import (
     doublescroll,
     henon_map,
+    kuramoto_sivashinsky,
     load_ucr,
     logistic_map,
     lorenz96,
@@ -155,6 +156,20 @@ def test_lorenz96_takes_a_start_of_its_size():
         lorenz96(10, n=3)
     with pytest.raises(ValueError, match="start"):
         lorenz96(10, n=5, start=(1.0, 2.0))
+
+
+def test_kuramoto_sivashinsky_conserves_the_mean_and_stays_bounded():
+    field = kuramoto_sivashinsky(400, n=64)
+    assert field.shape == (400, 64)
+    assert field.mean(-1).abs().max() < 1e-5
+    assert field.isfinite().all() and field.abs().max() < 5
+    assert field[-1].std() > 0.5
+    start = torch.sin(torch.arange(64) * 2 * math.pi / 64)
+    assert not torch.equal(kuramoto_sivashinsky(1, n=64, start=start), field[:1])
+    with pytest.raises(ValueError, match="even"):
+        kuramoto_sivashinsky(10, n=63)
+    with pytest.raises(ValueError, match="shape"):
+        kuramoto_sivashinsky(10, n=64, start=torch.zeros(32))
 
 
 def test_ucr_and_uea_files_load_time_first_and_padded_with_nan(tmp_path):

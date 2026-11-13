@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import torch
@@ -373,6 +374,73 @@ def lorenz96(
         return (x.roll(-1) - x.roll(2)) * x.roll(1) - x + forcing
 
     return _rk4(field, state, length, dt)
+
+
+def kuramoto_sivashinsky(
+    length: int,
+    n: int = 128,
+    m: float = 16.0,
+    dt: float = 0.25,
+    start: Tensor | None = None,
+) -> torch.Tensor:
+    """Integrate the Kuramoto-Sivashinsky equation on a periodic domain.
+
+    ``u_t = -u u_x - u_xx - u_xxxx`` on ``[0, 2π m)``, sampled at ``n`` points
+    and integrated with the ETDRK4 scheme of Kassam and Trefethen,
+    "Fourth-order time-stepping for stiff PDEs" (2005).
+
+    Args:
+        length: number of steps.
+        n: the number of grid points, even.
+        m: the scale of the domain, ``2π m`` long.
+        dt: the step size.
+        start: the initial ``(n,)`` field; ``None`` takes ``cos(x / m)
+            (1 + sin(x / m))``.
+
+    Returns:
+        The ``(length, n)`` field after each step, not normalised.
+
+    Raises:
+        ValueError: if ``n`` is odd or ``start`` does not have ``n`` values.
+    """
+    if n % 2:
+        raise ValueError(f"n must be even, got {n}.")
+    if start is None:
+        x = 2 * math.pi * m * torch.arange(1, n + 1, dtype=torch.float64) / n
+        start = torch.cos(x / m) * (1 + torch.sin(x / m))
+    elif start.shape != (n,):
+        raise ValueError(f"start must have shape ({n},), got {tuple(start.shape)}.")
+    k = torch.fft.fftfreq(n, 1 / n, dtype=torch.float64)
+    k[n // 2] = 0
+    k = k / m
+    lin = k**2 - k**4
+    e, e2 = torch.exp(dt * lin), torch.exp(dt * lin / 2)
+    # contour integral over 16 points for the phi functions, as in the paper
+    roots = torch.exp(
+        1j * math.pi * (torch.arange(1, 17, dtype=torch.float64) - 0.5) / 16
+    )
+    lr = dt * lin[:, None] + roots[None, :]
+    q = dt * ((torch.exp(lr / 2) - 1) / lr).mean(1).real
+    f1 = (-4 - lr + torch.exp(lr) * (4 - 3 * lr + lr**2)) / lr**3
+    f2 = (2 + lr + torch.exp(lr) * (-2 + lr)) / lr**3
+    f3 = (-4 - 3 * lr - lr**2 + torch.exp(lr) * (4 - lr)) / lr**3
+    f1, f2, f3 = (dt * f.mean(1).real for f in (f1, f2, f3))
+    g = -0.5j * k
+
+    def nonlinear(v: Tensor) -> Tensor:
+        return g * torch.fft.fft(torch.fft.ifft(v).real ** 2)
+
+    v, fields = torch.fft.fft(start.double()), []
+    for _ in range(length):
+        nv = nonlinear(v)
+        a = e2 * v + q * nv
+        na = nonlinear(a)
+        b = e2 * v + q * na
+        nb = nonlinear(b)
+        c = e2 * a + q * (2 * nb - nv)
+        v = e * v + nv * f1 + 2 * (na + nb) * f2 + nonlinear(c) * f3
+        fields.append(torch.fft.ifft(v).real)
+    return torch.stack(fields).to(torch.get_default_dtype())
 
 
 def _split_in_time(

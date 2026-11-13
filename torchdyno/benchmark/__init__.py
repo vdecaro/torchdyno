@@ -9,6 +9,7 @@ from .dataset import BenchmarkDataset
 from .datasets import (
     doublescroll,
     henon_map,
+    kuramoto_sivashinsky,
     logistic_map,
     lorenz96,
     lorenz_benchmark,
@@ -41,6 +42,7 @@ __all__ = [
     "conditions_table",
     "doublescroll",
     "henon_map",
+    "kuramoto_sivashinsky",
     "load_ucr",
     "logistic_map",
     "lorenz96",
