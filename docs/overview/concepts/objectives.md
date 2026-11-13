@@ -20,6 +20,7 @@ network.
 | [`RMSE`][torchdyno.objectives.RMSE] | min | the root mean squared error |
 | [`MAE`][torchdyno.objectives.MAE] | min | the mean absolute error |
 | [`NRMSE`][torchdyno.objectives.NRMSE] | min | the RMSE of each output over its standard deviation, averaged |
+| [`R2`][torchdyno.objectives.R2] | max | the coefficient of determination of each output, averaged |
 | [`MemoryCapacity`][torchdyno.objectives.MemoryCapacity] | max | the sum of squared correlations of outputs that recall past inputs |
 
 Classification metrics take `(..., C)` logits and `(...)` class indices.
@@ -35,6 +36,7 @@ Which to choose:
 - `NRMSE` divides each output by its own standard deviation, so outputs of
     different scales average fairly, and a score of 1 is no better than
     predicting the mean. Use `MSE`, `RMSE` or `MAE` when the scale matters.
+    `R2` is `1 - NRMSE²` per output: 1 is a perfect fit, 0 predicting the mean.
 - `MemoryCapacity` is for outputs `k` that recall the input `k` steps back,
     one per delay, and sums their squared correlations, so `K` outputs score at
     most `K`.
