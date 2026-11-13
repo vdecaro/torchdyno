@@ -7,15 +7,20 @@ from .conditions import (
 )
 from .dataset import BenchmarkDataset
 from .datasets import (
+    doublescroll,
     henon_map,
     logistic_map,
+    lorenz96,
     lorenz_benchmark,
     lorenz_system,
     mackey_glass,
     mackey_glass_benchmark,
     memory_capacity_benchmark,
+    multiscroll,
     narma,
     narma_benchmark,
+    rabinovich_fabrikant,
+    rossler,
 )
 from .report import to_markdown
 from .runner import (
@@ -34,16 +39,21 @@ __all__ = [
     "BenchmarkResult",
     "BenchmarkSpec",
     "conditions_table",
+    "doublescroll",
     "henon_map",
     "load_ucr",
     "logistic_map",
+    "lorenz96",
     "lorenz_benchmark",
     "lorenz_system",
     "mackey_glass",
     "mackey_glass_benchmark",
     "memory_capacity_benchmark",
+    "multiscroll",
     "narma",
     "narma_benchmark",
+    "rabinovich_fabrikant",
+    "rossler",
     "run",
     "run_conditions",
     "to_markdown",

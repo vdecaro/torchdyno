@@ -22,7 +22,7 @@ TorchDyno is designed for researchers and practitioners studying unconventional 
 - **Structure the weights:** use dense, diagonal, block-diagonal and skew-symmetric [matrices](https://torchdyno.readthedocs.io/en/latest/overview/concepts/matrices/), each with its own initialisers and spectral scaling. `nn.Linear` works anywhere a matrix is expected.
 - **Process sequences:** run any [recurrent cell](https://torchdyno.readthedocs.io/en/latest/overview/concepts/sequence/) step by step or with a parallel scan, use ROCKET and MiniRocket kernels, and combine layers in series, side by side, residually, reversed or in a closed loop.
 - **Fit without gradients:** use closed-form and online [learners](https://torchdyno.readthedocs.io/en/latest/overview/concepts/learners/), alone or chained, next to backprop.
-- **Handle real data:** feed [sequences of different lengths](https://torchdyno.readthedocs.io/en/latest/overview/advanced/variable-length/) in one batch, and run [benchmarks](https://torchdyno.readthedocs.io/en/latest/overview/advanced/benchmarks/) across seeds on NARMA, Mackey-Glass, Lorenz, memory capacity and UCR/UEA data.
+- **Handle real data:** feed [sequences of different lengths](https://torchdyno.readthedocs.io/en/latest/overview/advanced/variable-length/) in one batch, and run [benchmarks](https://torchdyno.readthedocs.io/en/latest/overview/advanced/benchmarks/) across seeds on NARMA, Mackey-Glass, Lorenz and other chaotic systems, memory capacity and UCR/UEA data.
 
 ## Fitted and trained
 

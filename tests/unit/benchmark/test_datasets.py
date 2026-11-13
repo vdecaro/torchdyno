@@ -1,17 +1,24 @@
+import math
+
 import pytest
 import torch
 
 from torchdyno.benchmark import (
+    doublescroll,
     henon_map,
     load_ucr,
     logistic_map,
+    lorenz96,
     lorenz_benchmark,
     lorenz_system,
     mackey_glass,
     mackey_glass_benchmark,
     memory_capacity_benchmark,
+    multiscroll,
     narma,
     narma_benchmark,
+    rabinovich_fabrikant,
+    rossler,
     ucr_benchmark,
 )
 from torchdyno.objectives import MemoryCapacity
@@ -78,6 +85,76 @@ def test_maps_follow_their_equations_and_stay_bounded():
     assert series.shape == (2000,) and 0 < series.min() < series.max() < 1
     with pytest.raises(ValueError, match="start"):
         logistic_map(10, start=1.5)
+
+
+def _lorenz96_field(x, forcing=8.0):
+    n = len(x)
+    return [(x[(i + 1) % n] - x[i - 2]) * x[i - 1] - x[i] + forcing for i in range(n)]
+
+
+FLOWS = {
+    "rossler": (
+        rossler,
+        (-0.1, 0.0, 0.02),
+        lambda x, y, z: [-y - z, x + 0.2 * y, 0.2 + z * (x - 5.7)],
+    ),
+    "multiscroll": (
+        multiscroll,
+        (-0.1, 0.5, -0.6),
+        lambda x, y, z: [40 * (y - x), -12 * x - x * z + 28 * y, x * y - 3 * z],
+    ),
+    "doublescroll": (
+        doublescroll,
+        (0.37926545, 0.058339, -0.08167691),
+        lambda v1, v2, i: [
+            v1 / 1.2 - (g := (v1 - v2) / 3.44 + 4.5e-5 * math.sinh(11.6 * (v1 - v2))),
+            g - i,
+            v2 - 0.193 * i,
+        ],
+    ),
+    "rabinovich_fabrikant": (
+        rabinovich_fabrikant,
+        (-1.0, 0.0, 0.5),
+        lambda x, y, z: [
+            y * (z - 1 + x**2) + 0.87 * x,
+            x * (3 * z + 1 - x**2) + 0.87 * y,
+            -2 * z * (1.1 + x * y),
+        ],
+    ),
+    "lorenz96": (
+        lambda length, dt=0.01: lorenz96(length, n=6, dt=dt),
+        (8.01, 8.0, 8.0, 8.0, 8.0, 8.0),
+        lambda *x: _lorenz96_field(x),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", FLOWS)
+def test_flows_start_along_their_vector_field(name):
+    generate, start, field = FLOWS[name]
+    dt = 1e-4
+    slope = (generate(1, dt=dt)[0].double() - torch.tensor(start)) / dt
+    torch.testing.assert_close(
+        slope, torch.tensor(field(*start), dtype=torch.float64), rtol=1e-2, atol=1e-2
+    )
+
+
+@pytest.mark.parametrize("name", FLOWS)
+def test_flows_stay_on_their_attractors_deterministically(name):
+    generate = FLOWS[name][0]
+    trajectory = generate(1000)
+    assert trajectory.shape == (1000, len(FLOWS[name][1]))
+    assert trajectory.isfinite().all() and trajectory.abs().max() < 50
+    assert trajectory[-200:].std(0).min() > 0.1  # still moving
+    assert torch.equal(trajectory, generate(1000))
+
+
+def test_lorenz96_takes_a_start_of_its_size():
+    assert lorenz96(2, n=4, start=(1.0, 2.0, 3.0, 4.0)).shape == (2, 4)
+    with pytest.raises(ValueError, match="n must be"):
+        lorenz96(10, n=3)
+    with pytest.raises(ValueError, match="start"):
+        lorenz96(10, n=5, start=(1.0, 2.0))
 
 
 def test_ucr_and_uea_files_load_time_first_and_padded_with_nan(tmp_path):

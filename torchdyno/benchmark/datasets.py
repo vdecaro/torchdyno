@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import torch
 import torch.nn.functional as F
 
@@ -13,6 +15,11 @@ from torchdyno.objectives import (
     Regression,
     Task,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from torch import Tensor
 
 
 def lorenz_system(
@@ -163,6 +170,209 @@ def logistic_map(length: int, r: float = 3.9, start: float = 0.5) -> torch.Tenso
         x = r * x * (1 - x)
         points.append(x)
     return torch.tensor(points)
+
+
+def _rk4(
+    field: Callable[[Tensor], Tensor],
+    start: Tensor,
+    length: int,
+    dt: float,
+    substeps: int = 1,
+) -> Tensor:
+    """``ds/dt = field(s)`` sampled every ``dt``, in RK4 steps of ``dt / substeps``."""
+    s, h, points = start.double(), dt / substeps, []
+    for _ in range(length * substeps):
+        k1 = field(s)
+        k2 = field(s + h / 2 * k1)
+        k3 = field(s + h / 2 * k2)
+        k4 = field(s + h * k3)
+        s = s + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+        points.append(s)
+    return torch.stack(points[substeps - 1 :: substeps]).to(torch.get_default_dtype())
+
+
+def rossler(
+    length: int,
+    a: float = 0.2,
+    b: float = 0.2,
+    c: float = 5.7,
+    dt: float = 0.1,
+    start: tuple[float, float, float] = (-0.1, 0.0, 0.02),
+) -> torch.Tensor:
+    """Integrate the Rössler system with Runge-Kutta 4.
+
+    ``dx/dt = -y - z``, ``dy/dt = x + a y``, ``dz/dt = b + z (x - c)``, from
+    Rössler, "An equation for continuous chaos" (1976).
+
+    Args:
+        length: number of steps.
+        a: the a parameter.
+        b: the b parameter.
+        c: the c parameter.
+        dt: the step size.
+        start: the initial ``(x, y, z)``.
+
+    Returns:
+        The ``(length, 3)`` trajectory after each step, not normalised.
+    """
+
+    def field(s: Tensor) -> Tensor:
+        x, y, z = s
+        return torch.stack([-y - z, x + a * y, b + z * (x - c)])
+
+    return _rk4(field, torch.tensor(start), length, dt)
+
+
+def multiscroll(
+    length: int,
+    a: float = 40.0,
+    b: float = 3.0,
+    c: float = 28.0,
+    dt: float = 0.01,
+    start: tuple[float, float, float] = (-0.1, 0.5, -0.6),
+) -> torch.Tensor:
+    """Integrate Chen's double-scroll attractor with Runge-Kutta 4.
+
+    ``dx/dt = a (y - x)``, ``dy/dt = (c - a) x - x z + c y``,
+    ``dz/dt = x y - b z``, from Chen and Ueta, "Yet another chaotic attractor"
+    (1999).
+
+    Args:
+        length: number of steps.
+        a: the a parameter.
+        b: the b parameter.
+        c: the c parameter.
+        dt: the step size.
+        start: the initial ``(x, y, z)``.
+
+    Returns:
+        The ``(length, 3)`` trajectory after each step, not normalised.
+    """
+
+    def field(s: Tensor) -> Tensor:
+        x, y, z = s
+        return torch.stack([a * (y - x), (c - a) * x - x * z + c * y, x * y - b * z])
+
+    return _rk4(field, torch.tensor(start), length, dt)
+
+
+def doublescroll(
+    length: int,
+    r1: float = 1.2,
+    r2: float = 3.44,
+    r4: float = 0.193,
+    ir: float = 2 * 2.25e-5,
+    beta: float = 11.6,
+    dt: float = 0.25,
+    start: tuple[float, float, float] = (0.37926545, 0.058339, -0.08167691),
+) -> torch.Tensor:
+    """Integrate the double-scroll electronic circuit with Runge-Kutta 4.
+
+    With ``ΔV = V1 - V2`` and ``g = ΔV / R2 + ir sinh(β ΔV)``:
+    ``dV1/dt = V1 / R1 - g``, ``dV2/dt = g - I``, ``dI/dt = V2 - R4 I``, as in
+    Gauthier et al., "Next generation reservoir computing" (2021).
+
+    Args:
+        length: number of steps.
+        r1: the resistance R1.
+        r2: the resistance R2.
+        r4: the resistance R4.
+        ir: the factor of the ``sinh``, ``2 Ir`` in the circuit's equations.
+        beta: the β parameter.
+        dt: the step size.
+        start: the initial ``(V1, V2, I)``.
+
+    Returns:
+        The ``(length, 3)`` trajectory after each step, not normalised.
+    """
+
+    def field(s: Tensor) -> Tensor:
+        v1, v2, i = s
+        g = (v1 - v2) / r2 + ir * torch.sinh(beta * (v1 - v2))
+        return torch.stack([v1 / r1 - g, g - i, v2 - r4 * i])
+
+    # the sinh is stiff: steps of dt = 0.25 diverge, so take 5 per sample
+    return _rk4(field, torch.tensor(start), length, dt, substeps=5)
+
+
+def rabinovich_fabrikant(
+    length: int,
+    alpha: float = 1.1,
+    gamma: float = 0.87,
+    dt: float = 0.05,
+    start: tuple[float, float, float] = (-1.0, 0.0, 0.5),
+) -> torch.Tensor:
+    """Integrate the Rabinovich-Fabrikant equations with Runge-Kutta 4.
+
+    ``dx/dt = y (z - 1 + x²) + gamma x``, ``dy/dt = x (3 z + 1 - x²) + gamma y``,
+    ``dz/dt = -2 z (alpha + x y)``, from Rabinovich and Fabrikant, "Stochastic
+    self-modulation of waves in nonequilibrium media" (1979). From the default
+    start, ``gamma = 0.89`` escapes to infinity near ``t = 71``.
+
+    Args:
+        length: number of steps.
+        alpha: the alpha parameter.
+        gamma: the gamma parameter.
+        dt: the step size.
+        start: the initial ``(x, y, z)``.
+
+    Returns:
+        The ``(length, 3)`` trajectory after each step, not normalised.
+    """
+
+    def field(s: Tensor) -> Tensor:
+        x, y, z = s
+        return torch.stack(
+            [
+                y * (z - 1 + x**2) + gamma * x,
+                x * (3 * z + 1 - x**2) + gamma * y,
+                -2 * z * (alpha + x * y),
+            ]
+        )
+
+    return _rk4(field, torch.tensor(start), length, dt)
+
+
+def lorenz96(
+    length: int,
+    n: int = 36,
+    forcing: float = 8.0,
+    dt: float = 0.01,
+    start: tuple[float, ...] | None = None,
+) -> torch.Tensor:
+    """Integrate the Lorenz-96 system of ``n`` variables with Runge-Kutta 4.
+
+    ``dx_i/dt = (x_(i+1) - x_(i-2)) x_(i-1) - x_i + F``, indices modulo ``n``,
+    from Lorenz, "Predictability: a problem partly solved" (1996).
+
+    Args:
+        length: number of steps.
+        n: the number of variables, at least 4.
+        forcing: the forcing ``F``.
+        dt: the step size.
+        start: the initial state; ``None`` puts every variable at ``F`` and
+            the first at ``F + 0.01``.
+
+    Returns:
+        The ``(length, n)`` trajectory after each step, not normalised.
+
+    Raises:
+        ValueError: if ``n < 4`` or ``start`` does not have ``n`` values.
+    """
+    if n < 4:  # noqa: PLR2004 x_(i-2) to x_(i+1) must be distinct
+        raise ValueError(f"n must be >= 4, got {n}.")
+    if start is None:
+        state = torch.full((n,), forcing)
+        state[0] += 0.01
+    elif len(start) != n:
+        raise ValueError(f"start must have n={n} values, got {len(start)}.")
+    else:
+        state = torch.tensor(start)
+
+    def field(x: Tensor) -> Tensor:
+        return (x.roll(-1) - x.roll(2)) * x.roll(1) - x + forcing
+
+    return _rk4(field, state, length, dt)
 
 
 def _split_in_time(
