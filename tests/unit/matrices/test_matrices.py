@@ -10,6 +10,7 @@ from torchdyno.matrices import (
     Diagonal,
     SkewCoupling,
     bernoulli,
+    cluster,
     cycle,
     effective_spectral_radius,
     line,
@@ -95,6 +96,17 @@ def test_bernoulli_draws_signs():
     signs = Dense(100, 100, init=bernoulli(0.3)).weight.detach()
     assert set(signs.unique().tolist()) == {-1.0, 1.0}
     assert (signs > 0).float().mean().item() == pytest.approx(0.3, abs=0.02)
+
+
+def test_cluster_connects_inside_and_across_groups_by_their_probabilities():
+    torch.manual_seed(0)
+    blocks = torch.block_diag(*[torch.ones(3, 3)] * 3).bool()
+    separate = Dense(9, 9, init=cluster(3, p_in=1.0, p_out=0.0)).weight.detach()
+    assert torch.equal(separate != 0, blocks)
+    linked = Dense(300, 300, init=cluster(3, p_in=0.5, p_out=0.1)).weight.detach() != 0
+    inside = torch.block_diag(*[torch.ones(100, 100)] * 3).bool()
+    assert linked[inside].float().mean().item() == pytest.approx(0.5, abs=0.02)
+    assert linked[~inside].float().mean().item() == pytest.approx(0.1, abs=0.02)
 
 
 def test_effective_spectral_radius_mixes_the_identity_by_the_leak():
@@ -253,6 +265,9 @@ INVALID = {
     ),
     "unknown form": (lambda: SkewCoupling([2] * 3, pairs="rnig"), "'ring'"),
     "bernoulli p": (lambda: bernoulli(1.5), r"\[0, 1\]"),
+    "no clusters": (lambda: cluster(0), ">= 1"),
+    "cluster p": (lambda: cluster(3, p_in=1.5), r"\[0, 1\]"),
+    "uneven clusters": (lambda: Dense(10, 10, init=cluster(3)), "multiple"),
 }
 
 

@@ -176,6 +176,49 @@ def line(weight: float) -> Init:
     return init
 
 
+def cluster(
+    clusters: int = 3, p_in: float = 0.1, p_out: float = 0.01, init: Init | None = None
+) -> Init:
+    """Initialise a square matrix as clusters: dense inside, sparse between them.
+
+    The units split into ``clusters`` equal groups, and each connection exists
+    with probability ``p_in`` inside a group and ``p_out`` between two.
+
+    Args:
+        clusters: the number of groups.
+        p_in: the probability of a connection inside a group.
+        p_out: the probability of a connection between two groups.
+        init: the initialiser of the weights; ``N(0, 1)`` by default.
+
+    Returns:
+        An in-place initialiser, which raises ``ValueError`` unless the units
+        are a multiple of ``clusters``.
+
+    Raises:
+        ValueError: if ``clusters`` is not positive or a probability is outside
+            ``[0, 1]``.
+    """
+    if clusters < 1:
+        raise ValueError(f"clusters must be >= 1, got {clusters}.")
+    if not (0 <= p_in <= 1 and 0 <= p_out <= 1):
+        raise ValueError(f"Need p_in and p_out in [0, 1], got {p_in} and {p_out}.")
+
+    def groups(tensor: Tensor) -> Tensor:
+        units = tensor.shape[0]
+        if units % clusters:
+            raise ValueError(
+                f"The {units} units must be a multiple of the {clusters} clusters."
+            )
+        (init or normal(1.0))(tensor)
+        with torch.no_grad():
+            group = torch.arange(units, device=tensor.device) // (units // clusters)
+            same = group[:, None] == group[None]
+            p = torch.where(same, p_in, p_out)
+            return tensor.mul_(torch.rand(p.shape, device=p.device) < p)
+
+    return groups
+
+
 def spectral(init: Init, rho: float) -> Init:
     """Apply ``init``, then rescale the square matrix to spectral radius ``rho``.
 
