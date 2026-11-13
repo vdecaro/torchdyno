@@ -19,6 +19,7 @@ from .dense import Dense
 from .diagonal import Diagonal
 from .init import (
     bernoulli,
+    block_input,
     cluster,
     cycle,
     fast_spectral,
@@ -45,6 +46,7 @@ __all__ = [
     "LinearMap",
     "SkewCoupling",
     "bernoulli",
+    "block_input",
     "cluster",
     "cycle",
     "effective_spectral_radius",

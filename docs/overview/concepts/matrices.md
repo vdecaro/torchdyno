@@ -76,6 +76,7 @@ TorchDyno adds these, some of which wrap another initialiser.
 | [`line()`][torchdyno.matrices.line] | a delay line: the ring without the connection that closes it |
 | [`cluster()`][torchdyno.matrices.cluster] | equal groups of units, connected with probability `p_in` inside a group and `p_out` across |
 | [`small_world()`][torchdyno.matrices.small_world] | a Watts-Strogatz graph: a ring lattice of `neighbours`, each link rewired with probability `rewire` |
+| [`block_input()`][torchdyno.matrices.block_input] | an input matrix whose every input drives its own block of units |
 | [`spectral()`][torchdyno.matrices.spectral] | the draw of another initialiser, rescaled to a spectral radius |
 | [`fast_spectral()`][torchdyno.matrices.fast_spectral] | sparse `U(-a, a)` entries whose spectral radius is about `rho` for a large matrix, with no eigenvalue computed |
 | [`inhibitory()`][torchdyno.matrices.inhibitory] | the magnitudes of another initialiser's draw, negative on the outgoing weights of the first units |

@@ -176,6 +176,38 @@ def line(weight: float) -> Init:
     return init
 
 
+def block_input(init: Init = nn.init.uniform_) -> Init:
+    """Apply ``init``, then connect each input to its own block of units only.
+
+    For an ``(n, F)`` input matrix, input ``j`` drives units ``j n / F`` to
+    ``(j + 1) n / F - 1``, as the inputs of the reservoir that Cazalets and
+    Dambre, "Reshaping reservoirs with unsupervised Hebbian adaptation" (2026),
+    grow.
+
+    Args:
+        init: the initialiser of the entries kept; ``U(0, 1)`` by default.
+
+    Returns:
+        An in-place initialiser, which raises ``ValueError`` unless the units
+        are a multiple of the inputs.
+    """
+
+    def blocks(tensor: Tensor) -> Tensor:
+        units, inputs = tensor.shape
+        if units % inputs:
+            raise ValueError(
+                f"The {units} units must be a multiple of the {inputs} inputs."
+            )
+        init(tensor)
+        with torch.no_grad():
+            owner = torch.arange(units, device=tensor.device) // (units // inputs)
+            return tensor.mul_(
+                owner[:, None] == torch.arange(inputs, device=owner.device)
+            )
+
+    return blocks
+
+
 def cluster(
     clusters: int = 3, p_in: float = 0.1, p_out: float = 0.01, init: Init | None = None
 ) -> Init:

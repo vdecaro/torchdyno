@@ -10,6 +10,7 @@ from torchdyno.matrices import (
     Diagonal,
     SkewCoupling,
     bernoulli,
+    block_input,
     cluster,
     cycle,
     effective_spectral_radius,
@@ -99,6 +100,14 @@ def test_bernoulli_draws_signs():
     signs = Dense(100, 100, init=bernoulli(0.3)).weight.detach()
     assert set(signs.unique().tolist()) == {-1.0, 1.0}
     assert (signs > 0).float().mean().item() == pytest.approx(0.3, abs=0.02)
+
+
+def test_block_input_gives_every_input_its_own_units():
+    torch.manual_seed(0)
+    weight = Dense(3, 6, init=block_input()).weight.detach()
+    expected = torch.eye(3).repeat_interleave(2, dim=0).bool()
+    assert torch.equal(weight != 0, expected)
+    assert weight.min() >= 0 and weight.max() < 1
 
 
 def test_cluster_connects_inside_and_across_groups_by_their_probabilities():
@@ -295,6 +304,7 @@ INVALID = {
     ),
     "unknown form": (lambda: SkewCoupling([2] * 3, pairs="rnig"), "'ring'"),
     "bernoulli p": (lambda: bernoulli(1.5), r"\[0, 1\]"),
+    "uneven input blocks": (lambda: Dense(2, 5, init=block_input()), "multiple"),
     "no clusters": (lambda: cluster(0), ">= 1"),
     "cluster p": (lambda: cluster(3, p_in=1.5), r"\[0, 1\]"),
     "uneven clusters": (lambda: Dense(10, 10, init=cluster(3)), "multiple"),
