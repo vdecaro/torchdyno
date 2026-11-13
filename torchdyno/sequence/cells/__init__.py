@@ -22,6 +22,7 @@ from .linear import (
     ZOHDiagonal,
 )
 from .oscillator import OscillatorCell
+from .spiking import LIFCell
 
 __all__ = [
     "Cell",
@@ -29,6 +30,7 @@ __all__ = [
     "EulerCell",
     "FeedbackCell",
     "Gate",
+    "LIFCell",
     "LeakyCell",
     "LeakyDiagonal",
     "LeakyField",

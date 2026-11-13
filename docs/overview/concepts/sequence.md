@@ -26,6 +26,7 @@ independently.
 | Cell | Update | Composes |
 |---|---|---|
 | [`LeakyCell`][torchdyno.sequence.LeakyCell] | a leaky integrator `h' = (1 - a) h + a φ(g ⊙ (B u + W h) + c)`, the kept `h` optionally through a matrix `O` | echo state networks, ES2N |
+| [`LIFCell`][torchdyno.sequence.LIFCell] | leaky integrate-and-fire units: the potential integrates `B u + W s` and resets to zero when the unit spikes; the state is `[v; s]` | spiking reservoirs, liquid state machines |
 | [`EulerCell`][torchdyno.sequence.EulerCell] | an Euler step `h' = h + ε ⊙ f(u, h)` of a vector field, e.g. [`LeakyField`][torchdyno.sequence.LeakyField] | AdaDiag, SCN |
 | [`OscillatorCell`][torchdyno.sequence.OscillatorCell] | coupled damped oscillators, positions and velocities side by side | coRNN |
 | [`ClosedFormCell`][torchdyno.sequence.ClosedFormCell] | a closed-form continuous-time update from a backbone | CfC |
@@ -88,6 +89,31 @@ es2n_cell = LeakyCell(
     retain=Dense(64, 64, init=nn.init.orthogonal_).requires_grad_(False),
 )
 print(Recurrent(es2n_cell)(x).shape)  # (100, 4, 64)
+```
+
+### Spiking cells
+
+[`LIFCell`][torchdyno.sequence.LIFCell] makes a pool of leaky integrate-and-fire
+units, the spiking reservoir of a liquid state machine. Each step, every
+unit's potential `v` loses a fraction `leak` of itself and integrates the
+input `B u` and the spikes `W s` of the last step; a unit whose potential
+crosses `threshold` spikes and resets to zero. The state `[v; s]` holds the
+potentials and the spikes side by side, so the readout sees both.
+[`inhibitory()`][torchdyno.matrices.inhibitory] draws a `W` whose first units
+only inhibit. Spikes carry no gradient: fit the readout, not the cell.
+
+```python
+from torchdyno.matrices import inhibitory
+from torchdyno.sequence import LIFCell
+
+liquid = Recurrent(
+    LIFCell(
+        input=Dense(2, 64, init=uniform(1.0)),
+        recurrent=Dense(64, 64, init=spectral(inhibitory(uniform(1.0), 0.2), 1.0)),
+        leak=0.2,
+    )
+)
+print(liquid(x).shape)  # (100, 4, 128): potentials, then spikes
 ```
 
 ### Continuous-time cells

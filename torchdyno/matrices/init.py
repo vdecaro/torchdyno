@@ -347,7 +347,8 @@ def inhibitory(init: Init, fraction: float) -> Init:
 
     Every entry keeps its magnitude, and the columns of the first ``int(fraction
     n)`` units turn negative, so each unit's outgoing weights share one sign,
-    as by Dale's principle. To rescale the result, wrap it:
+    as by Dale's principle, e.g. for the spiking units of
+    [`LIFCell`][torchdyno.sequence.LIFCell]. To rescale the result, wrap it:
     ``spectral(inhibitory(init, fraction), rho)``.
 
     Args:
