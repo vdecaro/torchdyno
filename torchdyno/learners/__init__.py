@@ -4,6 +4,7 @@ from .backprop import Backprop
 from .chain import Chain
 from .features import cache_features
 from .force import FORCE
+from .lms import LMS
 from .plasticity import IntrinsicPlasticity
 from .protocol import (
     FitResult,
@@ -17,6 +18,7 @@ from .synaptic import SynapticPlasticity
 
 __all__ = [
     "FORCE",
+    "LMS",
     "RLS",
     "Backprop",
     "Chain",

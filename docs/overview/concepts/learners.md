@@ -16,6 +16,7 @@ ridge regression or trained by backprop by choosing the learner alone.
 |---|---|---|
 | [`Ridge`][torchdyno.learners.Ridge] | a linear readout in closed form | `l2`, `washout`, `standardize`, `score_fn`, `class_weight` |
 | [`RLS`][torchdyno.learners.RLS] | a linear readout online, one sample at a time | `l2`, `washout`, `forgetting` |
+| [`LMS`][torchdyno.learners.LMS] | a linear readout online, by a gradient step per sample | `lr`, `washout` |
 | [`FORCE`][torchdyno.learners.FORCE] | the readout of a [`FeedbackCell`][torchdyno.sequence.FeedbackCell], while the loop runs | `l2`, `washout`, `forgetting` |
 | [`Backprop`][torchdyno.learners.Backprop] | every parameter that requires grad, by gradient descent | `loss_fn`, `optimizer`, `lr`, `epochs`, `scheduler`, `clip` |
 | [`IntrinsicPlasticity`][torchdyno.learners.IntrinsicPlasticity] | the gains and biases of tanh or sigmoid units, toward a Gaussian or exponential output | `lr`, `mu`, `sigma`, `epochs` |
@@ -40,6 +41,7 @@ from torch import nn
 
 from torchdyno.learners import (
     FORCE,
+    LMS,
     RLS,
     Backprop,
     Chain,
@@ -129,6 +131,21 @@ rls = RLS(l2=1.0, washout=20, forgetting=0.9999)
 rls.fit(online, train)
 print(evaluate(online, val, NRMSE(), washout=20))
 rls.reset()  # forget the accumulated statistics before an unrelated fit
+```
+
+### LMS
+
+[`LMS`][torchdyno.learners.LMS] takes one gradient step on the squared error
+per sample, `W -= lr (W x + b - y) xᵀ`, at `O(H)` per update against RLS's
+`O(H²)`. It starts from the readout's own weights and needs many passes, and
+a small enough `lr`, to converge.
+
+```python
+lms = nn.Sequential(reservoir(1), nn.Linear(100, 1))
+nn.init.zeros_(lms[-1].weight)  # start from scratch
+for _ in range(5):
+    LMS(lr=1e-3, washout=20).fit(lms, train)
+print(evaluate(lms, val, NRMSE(), washout=20))
 ```
 
 ### FORCE
