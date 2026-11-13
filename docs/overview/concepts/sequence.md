@@ -31,7 +31,7 @@ independently.
 | [`OscillatorCell`][torchdyno.sequence.OscillatorCell] | coupled damped oscillators, positions and velocities side by side | coRNN |
 | [`ClosedFormCell`][torchdyno.sequence.ClosedFormCell] | a closed-form continuous-time update from a backbone | CfC |
 | [`LinearDiagonalCell`][torchdyno.sequence.LinearDiagonalCell] | `h' = a ⊙ h + s ⊙ (B u)`, with `(a, s)` from [`RingDiagonal`][torchdyno.sequence.RingDiagonal], [`ZOHDiagonal`][torchdyno.sequence.ZOHDiagonal] or [`LeakyDiagonal`][torchdyno.sequence.LeakyDiagonal], or computed from the input | LRU, S4D, ParalESN |
-| [`FeedbackCell`][torchdyno.sequence.FeedbackCell] | any cell that also reads a readout of its own state | closed loops, FORCE |
+| [`FeedbackCell`][torchdyno.sequence.FeedbackCell] | any cell that also reads what a later layer output at the last step: a readout of its state, or another cell | closed loops, FORCE, top-down feedback |
 
 Each cell checks that its matrices match the state at construction, and raises
 `ValueError` with the offending width, rather than failing in the middle of
@@ -226,6 +226,28 @@ print(loop(torch.zeros(30, 2, 0)).shape)  # (30, 2, 1)
 
 [`FORCE`][torchdyno.learners.FORCE] fits that readout while the loop runs; see
 [FORCE](../examples/force.md).
+
+The layer fed back can also be a cell that reads the state, such as a second
+reservoir above the first: `FeedbackCell(lower, upper)` runs `h' =
+lower([u; s], h)`, then `s' = upper(h', s)`, and feeds `s` back at the next
+step. The two states run side by side as one, `[h; s]`, as a
+[`Stack`][torchdyno.sequence.Stack] of the two layers would output them.
+
+```python
+top_down = Recurrent(
+    FeedbackCell(
+        LeakyCell(
+            input=Dense(1 + 32, 64, init=uniform(1.0)),
+            recurrent=Dense(64, 64, init=spectral(uniform(1.0), 0.9)),
+        ),
+        LeakyCell(
+            input=Dense(64, 32, init=uniform(1.0)),
+            recurrent=Dense(32, 32, init=spectral(uniform(1.0), 0.9)),
+        ),
+    )
+)
+print(top_down(torch.randn(30, 2, 1)).shape)  # (30, 2, 96)
+```
 
 ## Layers
 
