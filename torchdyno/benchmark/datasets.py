@@ -492,6 +492,34 @@ def _split_in_time(
     )
 
 
+def forecasting_benchmark(
+    series: torch.Tensor,
+    name: str = "forecasting",
+    target_delay: int = 1,
+    splits: tuple[float, float] = (0.5, 0.25),
+    washout: int = 0,
+) -> BenchmarkDataset:
+    """Forecasting any series: predict it ``target_delay`` steps ahead.
+
+    E.g. ``forecasting_benchmark(rossler(3000), "rossler")``. The series is cut into
+    contiguous train, validation and evaluation segments, each a single ``(T, 1, F)``
+    batch, scored by [`Regression`][torchdyno.objectives.Regression].
+
+    Args:
+        series: the ``(T,)`` or ``(T, F)`` series.
+        name: the dataset's name.
+        target_delay: how many steps ahead the target is.
+        splits: the train and validation fractions; evaluation gets the rest.
+        washout: leading timesteps of each segment left unscored.
+
+    Returns:
+        The benchmark dataset, ``T - target_delay`` steps long.
+    """
+    batched = series.reshape(len(series), 1, -1)
+    x, y = batched[:-target_delay], batched[target_delay:]
+    return _split_in_time(name, Regression(), x, y, splits, washout)
+
+
 def lorenz_benchmark(
     length: int = 3000,
     target_delay: int = 1,
@@ -512,9 +540,8 @@ def lorenz_benchmark(
     Returns:
         The benchmark dataset.
     """
-    trajectory = lorenz_system(length + target_delay).unsqueeze(1)
-    x, y = trajectory[:-target_delay], trajectory[target_delay:]
-    return _split_in_time("lorenz", Regression(), x, y, splits, washout)
+    trajectory = lorenz_system(length + target_delay)
+    return forecasting_benchmark(trajectory, "lorenz", target_delay, splits, washout)
 
 
 def mackey_glass_benchmark(
@@ -539,9 +566,8 @@ def mackey_glass_benchmark(
     Returns:
         The benchmark dataset.
     """
-    series = mackey_glass(length + target_delay, tau=tau)[:, None, None]
-    x, y = series[:-target_delay], series[target_delay:]
-    return _split_in_time("mackey_glass", Regression(), x, y, splits, washout)
+    series = mackey_glass(length + target_delay, tau=tau)
+    return forecasting_benchmark(series, "mackey_glass", target_delay, splits, washout)
 
 
 def narma_benchmark(

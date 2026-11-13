@@ -8,6 +8,7 @@ from .conditions import (
 from .dataset import BenchmarkDataset
 from .datasets import (
     doublescroll,
+    forecasting_benchmark,
     henon_map,
     kuramoto_sivashinsky,
     logistic_map,
@@ -42,6 +43,7 @@ __all__ = [
     "BenchmarkSpec",
     "conditions_table",
     "doublescroll",
+    "forecasting_benchmark",
     "henon_map",
     "kuramoto_sivashinsky",
     "load_ucr",

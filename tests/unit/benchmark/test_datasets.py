@@ -5,6 +5,7 @@ import torch
 
 from torchdyno.benchmark import (
     doublescroll,
+    forecasting_benchmark,
     henon_map,
     kuramoto_sivashinsky,
     load_ucr,
@@ -181,6 +182,17 @@ def test_mso_adds_the_first_k_sines():
     for k in (0, 9):
         with pytest.raises(ValueError, match="k must be"):
             mso(10, k=k)
+
+
+def test_forecasting_benchmark_targets_the_series_ahead():
+    series = rossler(400)
+    data = forecasting_benchmark(series, "rossler", target_delay=3, washout=10)
+    ((x, y),) = data.train_loader
+    assert data.name == "rossler" and data.washout == 10
+    assert x.shape == (198, 1, 3) and torch.equal(x[3:], y[:-3])
+    assert torch.equal(x[:, 0], series[:198])
+    ((x, y),) = forecasting_benchmark(mso(100)).eval_loader
+    assert x.shape == (26, 1, 1) and torch.equal(x[1:], y[:-1])
 
 
 def test_ucr_and_uea_files_load_time_first_and_padded_with_nan(tmp_path):
