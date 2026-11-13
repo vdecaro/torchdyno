@@ -15,12 +15,15 @@ from torchdyno.matrices import (
 )
 from torchdyno.sequence import (
     ClosedFormCell,
+    Concat,
+    Delays,
     EulerCell,
     Gate,
     LeakyCell,
     LeakyDiagonal,
     LeakyField,
     LinearDiagonalCell,
+    Monomials,
     OscillatorCell,
     Recurrent,
     RingDiagonal,
@@ -138,6 +141,10 @@ def cfc(features=2, size=8, units=8, dtype=torch.float32):
             dt=1.0,
         )
     )
+
+
+def nvar(steps=2, stride=1, order=2):
+    return nn.Sequential(Delays(steps, stride), Concat(nn.Identity(), Monomials(order)))
 
 
 COMPOSITIONS = {

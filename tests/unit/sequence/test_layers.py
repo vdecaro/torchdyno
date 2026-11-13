@@ -11,6 +11,7 @@ from torchdyno.readout import (
 )
 from torchdyno.sequence import (
     Concat,
+    Delays,
     Diff,
     RandomConv,
     Recurrent,
@@ -70,6 +71,21 @@ def test_diff_is_absent_at_the_first_step():
     torch.testing.assert_close(out[1:], x[1:] - x[:-1])
     torch.testing.assert_close(Mean()(out), (x[1:] - x[:-1]).mean(0))
     torch.testing.assert_close(Last()(out), x[-1] - x[-2])
+
+
+def test_delays_stack_strided_copies_newest_first():
+    x = torch.randn(6, 2, 3)
+    out = Delays(3, stride=2)(x)
+    assert out.shape == (6, 2, 9)
+    torch.testing.assert_close(out[..., :3], x)
+    torch.testing.assert_close(out[4:, :, 3:6], x[2:4])
+    torch.testing.assert_close(out[4:, :, 6:], x[:2])
+    assert (out[:2, :, 3:] == 0).all() and (out[:4, :, 6:] == 0).all()
+    padded = Delays(2)(torch.cat([torch.full((1, 2, 3), torch.nan), x]))
+    assert padded[0].isnan().all()
+    torch.testing.assert_close(padded[1:], Delays(2)(x))
+    with pytest.raises(ValueError, match="steps and stride"):
+        Delays(0)
 
 
 LAYERS = {

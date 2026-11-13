@@ -32,11 +32,13 @@ from .convolution import (
     rocket,
 )
 from .mixing import Mix
+from .polynomial import Monomials
 from .recurrent import (
     Recurrent,
     Scan,
 )
 from .time import (
+    Delays,
     Diff,
     Reverse,
 )
@@ -45,6 +47,7 @@ __all__ = [
     "Cell",
     "ClosedFormCell",
     "Concat",
+    "Delays",
     "Diff",
     "EulerCell",
     "FeedbackCell",
@@ -55,6 +58,7 @@ __all__ = [
     "LeakyField",
     "LinearDiagonalCell",
     "Mix",
+    "Monomials",
     "OscillatorCell",
     "RandomConv",
     "Recurrent",

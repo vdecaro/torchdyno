@@ -252,6 +252,8 @@ longer to compile.
 | [`Sum`][torchdyno.sequence.Sum] | runs modules side by side and adds them, e.g. a residual connection |
 | [`Reverse`][torchdyno.sequence.Reverse] | runs a layer from the last step to the first, with the output aligned to the input |
 | [`Diff`][torchdyno.sequence.Diff] | the first difference over time |
+| [`Delays`][torchdyno.sequence.Delays] | each step beside delayed copies of the input, `[x_t; x_(t-s); ...]` |
+| [`Monomials`][torchdyno.sequence.Monomials] | every distinct product of `order` features at each step |
 
 `Stack` is a `Recurrent` per layer, each reading the previous layer's
 output, so the next layer's input width is the previous layer's state size;
@@ -268,6 +270,19 @@ print([part(x).shape[-1] for part in (bidirectional, deep, residual)])  # [128, 
 
 change = Diff()(states)  # NaN at the first step, which has no predecessor
 assert change[0].isnan().all()
+```
+
+`Delays` and `Monomials` build the nonlinear vector autoregression of
+next-generation reservoir computing (Gauthier et al., 2021): the input and its
+delayed copies, beside their quadratic products, read out linearly. The
+copies are zero before the first step, so score after a washout of
+`(steps - 1) · stride` steps.
+
+```python
+from torchdyno.sequence import Delays, Monomials
+
+nvar = nn.Sequential(Delays(2), Concat(nn.Identity(), Monomials(2)))
+print(nvar(x).shape)  # (100, 4, 14): 4 linear and 10 quadratic features
 ```
 
 !!! note
