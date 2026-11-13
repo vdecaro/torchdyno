@@ -68,6 +68,31 @@ def normal(std: float | Tensor) -> Init:
     return init
 
 
+def bernoulli(p: float = 0.5) -> Init:
+    """Initialise every entry to ``+1`` with probability ``p``, else to ``-1``.
+
+    Complex parts are drawn independently.
+
+    Args:
+        p: the probability of ``+1``.
+
+    Returns:
+        An in-place initialiser.
+
+    Raises:
+        ValueError: if ``p`` is outside ``[0, 1]``.
+    """
+    if not 0 <= p <= 1:
+        raise ValueError(f"p must be in [0, 1], got {p}.")
+
+    def init(tensor: Tensor) -> Tensor:
+        with torch.no_grad():
+            _real(tensor).bernoulli_(p).mul_(2).sub_(1)
+            return tensor
+
+    return init
+
+
 def polar(
     magnitude: tuple[float, float], phase: tuple[float, float] = (0.0, 2 * math.pi)
 ) -> Init:

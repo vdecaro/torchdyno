@@ -18,6 +18,7 @@ from .blocks import (
 from .dense import Dense
 from .diagonal import Diagonal
 from .init import (
+    bernoulli,
     cycle,
     normal,
     polar,
@@ -38,6 +39,7 @@ __all__ = [
     "Diagonal",
     "LinearMap",
     "SkewCoupling",
+    "bernoulli",
     "cycle",
     "effective_spectral_radius",
     "normal",

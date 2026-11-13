@@ -9,6 +9,7 @@ from torchdyno.matrices import (
     Dense,
     Diagonal,
     SkewCoupling,
+    bernoulli,
     cycle,
     effective_spectral_radius,
     normal,
@@ -81,6 +82,13 @@ def test_cycle_is_a_ring_with_its_weight_as_spectral_radius():
     torch.testing.assert_close(ring.weight.detach(), expected)
     assert spectral_radius(ring) == pytest.approx(0.7)
     assert spectral_radius(nn.Linear(4, 4)) > 0
+
+
+def test_bernoulli_draws_signs():
+    torch.manual_seed(0)
+    signs = Dense(100, 100, init=bernoulli(0.3)).weight.detach()
+    assert set(signs.unique().tolist()) == {-1.0, 1.0}
+    assert (signs > 0).float().mean().item() == pytest.approx(0.3, abs=0.02)
 
 
 def test_effective_spectral_radius_mixes_the_identity_by_the_leak():
@@ -238,6 +246,7 @@ INVALID = {
         "listed twice",
     ),
     "unknown form": (lambda: SkewCoupling([2] * 3, pairs="rnig"), "'ring'"),
+    "bernoulli p": (lambda: bernoulli(1.5), r"\[0, 1\]"),
 }
 
 
