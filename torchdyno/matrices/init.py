@@ -182,7 +182,7 @@ def block_input(init: Init = nn.init.uniform_) -> Init:
     For an ``(n, F)`` input matrix, input ``j`` drives units ``j n / F`` to
     ``(j + 1) n / F - 1``, as the inputs of the reservoir that Cazalets and
     Dambre, "Reshaping reservoirs with unsupervised Hebbian adaptation" (2026),
-    grow.
+    grow with [`StructuralPlasticity`][torchdyno.learners.StructuralPlasticity].
 
     Args:
         init: the initialiser of the entries kept; ``U(0, 1)`` by default.

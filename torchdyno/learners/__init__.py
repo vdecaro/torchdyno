@@ -14,6 +14,7 @@ from .quantile_bias import QuantileBias
 from .ridge import Ridge
 from .rls import RLS
 from .scoring import evaluate
+from .structural import StructuralPlasticity
 from .synaptic import SynapticPlasticity
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "Learner",
     "QuantileBias",
     "Ridge",
+    "StructuralPlasticity",
     "SynapticPlasticity",
     "cache_features",
     "evaluate",

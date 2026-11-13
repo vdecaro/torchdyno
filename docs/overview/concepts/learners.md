@@ -21,6 +21,7 @@ ridge regression or trained by backprop by choosing the learner alone.
 | [`Backprop`][torchdyno.learners.Backprop] | every parameter that requires grad, by gradient descent | `loss_fn`, `optimizer`, `lr`, `epochs`, `scheduler`, `clip` |
 | [`IntrinsicPlasticity`][torchdyno.learners.IntrinsicPlasticity] | the gains and biases of tanh or sigmoid units, toward a Gaussian or exponential output | `lr`, `mu`, `sigma`, `epochs` |
 | [`SynapticPlasticity`][torchdyno.learners.SynapticPlasticity] | the recurrent weights, by a local Oja, Hebbian or BCM rule | `rule`, `lr`, `theta`, `normalize`, `epochs` |
+| [`StructuralPlasticity`][torchdyno.learners.StructuralPlasticity] | the recurrent connections, grown and pruned toward a target activity (HAG) | `target`, `spread`, `increment`, `window`, `homeostasis` |
 | [`QuantileBias`][torchdyno.learners.QuantileBias] | the biases of random convolutions, from quantiles of their outputs | `conv` |
 | [`Chain`][torchdyno.learners.Chain] | several learners, one after the other | the learners, in order |
 
@@ -47,11 +48,12 @@ from torchdyno.learners import (
     Chain,
     IntrinsicPlasticity,
     Ridge,
+    StructuralPlasticity,
     SynapticPlasticity,
     cache_features,
     evaluate,
 )
-from torchdyno.matrices import Dense, spectral, uniform
+from torchdyno.matrices import Dense, block_input, spectral, uniform
 from torchdyno.objectives import NRMSE, Accuracy, Regression
 from torchdyno.readout import Last
 from torchdyno.sequence import FeedbackCell, LeakyCell, Recurrent
@@ -259,6 +261,31 @@ Chain(
     SynapticPlasticity("oja", lr=1e-4),
     Ridge(1e-6, washout=20),
 ).fit(esn, train)
+```
+
+[`StructuralPlasticity`][torchdyno.learners.StructuralPlasticity] changes which
+connections exist: the homeostatic rule (HAG) of Cazalets and Dambre. After
+each window of steps, a unit whose activity, the mean or the standard
+deviation of its state, is more than `spread` above `target` loses
+`increment` on a random incoming connection; one more than `spread` below
+gains `increment` on the connection from the unit most correlated with it,
+among the others below. Weights never turn negative, so the reservoir is
+grown from an empty, or non-negative, `W`:
+
+```python
+grown = nn.Sequential(
+    Recurrent(
+        LeakyCell(
+            input=Dense(1, 100, init=block_input(), bias=nn.init.uniform_),
+            recurrent=Dense(100, 100, init=nn.init.zeros_),
+        )
+    ).requires_grad_(False),
+    nn.Linear(100, 1),
+)
+Chain(
+    StructuralPlasticity(target=0.5, spread=0.05, increment=0.05, window=(5, 50)),
+    Ridge(1e-6, washout=20),
+).fit(grown, train)
 ```
 
 [`QuantileBias`][torchdyno.learners.QuantileBias] is the equivalent for random

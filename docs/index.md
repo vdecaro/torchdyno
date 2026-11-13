@@ -101,8 +101,8 @@ evaluate(esn, test, NRMSE())  # 4. objectives
 ### Fitted, without gradients
 
 Freeze the dynamics and fit the readout: ridge regression in closed form,
-recursive least squares, least mean squares or FORCE online, with intrinsic or
-synaptic plasticity to adapt the reservoir first.
+recursive least squares, least mean squares or FORCE online, with intrinsic,
+synaptic or structural plasticity to adapt the reservoir first.
 
 [Learners](overview/concepts/learners.md)
 
