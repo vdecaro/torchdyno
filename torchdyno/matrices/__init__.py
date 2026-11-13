@@ -26,6 +26,7 @@ from .init import (
 )
 from .ops import (
     LinearMap,
+    effective_spectral_radius,
     spectral_radius,
     to_dense,
     update_,
@@ -38,6 +39,7 @@ __all__ = [
     "LinearMap",
     "SkewCoupling",
     "cycle",
+    "effective_spectral_radius",
     "normal",
     "polar",
     "spectral",

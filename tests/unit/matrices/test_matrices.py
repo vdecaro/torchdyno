@@ -10,6 +10,7 @@ from torchdyno.matrices import (
     Diagonal,
     SkewCoupling,
     cycle,
+    effective_spectral_radius,
     normal,
     polar,
     spectral,
@@ -80,6 +81,16 @@ def test_cycle_is_a_ring_with_its_weight_as_spectral_radius():
     torch.testing.assert_close(ring.weight.detach(), expected)
     assert spectral_radius(ring) == pytest.approx(0.7)
     assert spectral_radius(nn.Linear(4, 4)) > 0
+
+
+def test_effective_spectral_radius_mixes_the_identity_by_the_leak():
+    ring = Dense(5, 5, init=cycle(0.7))
+    assert effective_spectral_radius(ring, 0.5) == pytest.approx(1 - 0.5 * 0.3)
+    assert effective_spectral_radius(ring, 1.0) == pytest.approx(0.7)
+    leak = torch.tensor([0.2, 0.4, 0.6, 0.8, 1.0])
+    jacobian = torch.diag(1 - leak) + leak[:, None] * ring.weight.detach()
+    expected = torch.linalg.eigvals(jacobian.double()).abs().max().item()
+    assert effective_spectral_radius(ring, leak) == pytest.approx(expected)
 
 
 def test_diagonal_applies_its_bound():

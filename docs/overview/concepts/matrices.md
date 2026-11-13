@@ -146,10 +146,12 @@ print(complex_dense(torch.randn(5, 3)).dtype)  # torch.complex64
 
 ## Reading and updating any matrix
 
-Three functions work on every matrix, an `nn.Linear` included.
+Four functions work on every matrix, an `nn.Linear` included.
 [`to_dense()`][torchdyno.matrices.to_dense] returns `W`;
 [`spectral_radius()`][torchdyno.matrices.spectral_radius] returns its largest absolute
-eigenvalue in double precision; and [`update_()`][torchdyno.matrices.update_] adds an
+eigenvalue in double precision;
+[`effective_spectral_radius()`][torchdyno.matrices.effective_spectral_radius] that of
+`(1 - a) I + a W`, the linearisation of a leaky cell with leak `a`; and [`update_()`][torchdyno.matrices.update_] adds an
 update of the dense `W` as far as the structure allows. The last is what
 local learning rules need: a diagonal takes the diagonal of the update, a
 block-diagonal matrix its blocks and a skew coupling its skew part, so the
