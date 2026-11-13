@@ -278,6 +278,7 @@ longer to compile.
 | [`Sum`][torchdyno.sequence.Sum] | runs modules side by side and adds them, e.g. a residual connection |
 | [`Reverse`][torchdyno.sequence.Reverse] | runs a layer from the last step to the first, with the output aligned to the input |
 | [`Diff`][torchdyno.sequence.Diff] | the first difference over time |
+| [`Lag`][torchdyno.sequence.Lag] | the input `d` steps late, `x_(t-d)`: a delayed link between two layers |
 | [`Delays`][torchdyno.sequence.Delays] | each step beside delayed copies of the input, `[x_t; x_(t-s); ...]` |
 | [`Monomials`][torchdyno.sequence.Monomials] | every distinct product of `order` features at each step |
 
@@ -296,6 +297,17 @@ print([part(x).shape[-1] for part in (bidirectional, deep, residual)])  # [128, 
 
 change = Diff()(states)  # NaN at the first step, which has no predecessor
 assert change[0].isnan().all()
+```
+
+`Lag` delays whatever passes through it, so it links two layers with a delay:
+the second reservoir below reads the first one's states three steps late. The
+lagged steps are zero before the first one.
+
+```python
+from torchdyno.sequence import Lag
+
+delayed = nn.Sequential(Recurrent(esn_cell(2)), Lag(3), Recurrent(esn_cell(64)))
+print(delayed(x).shape)  # (100, 4, 64)
 ```
 
 `Delays` and `Monomials` build the nonlinear vector autoregression of

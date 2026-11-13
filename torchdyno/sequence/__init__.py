@@ -41,6 +41,7 @@ from .recurrent import (
 from .time import (
     Delays,
     Diff,
+    Lag,
     Reverse,
 )
 
@@ -55,6 +56,7 @@ __all__ = [
     "Gate",
     "Kernels",
     "LIFCell",
+    "Lag",
     "LeakyCell",
     "LeakyDiagonal",
     "LeakyField",

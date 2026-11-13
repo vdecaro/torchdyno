@@ -13,6 +13,7 @@ from torchdyno.sequence import (
     Concat,
     Delays,
     Diff,
+    Lag,
     RandomConv,
     Recurrent,
     Reverse,
@@ -86,6 +87,23 @@ def test_delays_stack_strided_copies_newest_first():
     torch.testing.assert_close(padded[1:], Delays(2)(x))
     with pytest.raises(ValueError, match="steps and stride"):
         Delays(0)
+
+
+def test_lag_delays_a_link_between_layers():
+    torch.manual_seed(0)
+    x = torch.randn(6, 2, 3)
+    late = Lag(2)(x)
+    torch.testing.assert_close(late[2:], x[:4])
+    assert (late[:2] == 0).all()
+    torch.testing.assert_close(late, Delays(3)(x)[..., 6:])
+    first = Recurrent(SumCell())
+    link = nn.Sequential(first, Lag(3), Recurrent(SumCell()))
+    torch.testing.assert_close(link(x), link[2](Lag(3)(first(x))))
+    padded = Lag(1)(torch.cat([x, torch.full((1, 2, 3), torch.nan)]))
+    assert padded[-1].isnan().all()
+    torch.testing.assert_close(padded[:-1], Lag(1)(x))
+    with pytest.raises(ValueError, match="steps"):
+        Lag(0)
 
 
 LAYERS = {

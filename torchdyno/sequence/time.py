@@ -64,6 +64,42 @@ class Diff(nn.Module):
         return torch.cat([torch.full_like(x[:1], torch.nan), x.diff(dim=0)])
 
 
+class Lag(nn.Module):
+    """The sequence ``d`` steps late: ``x_(t-d)``, zero before the first step.
+
+    A delayed link between two layers, ``nn.Sequential(first, Lag(d),
+    second)``, or from the input, ``Concat(nn.Identity(), Lag(d))``. A step a
+    sequence does not have stays NaN, and is zero ``d`` steps later.
+    """
+
+    def __init__(self, steps: int):
+        """Initializes the layer.
+
+        Args:
+            steps: the delay ``d``.
+
+        Raises:
+            ValueError: if ``steps`` is not positive.
+        """
+        super().__init__()
+        if steps < 1:
+            raise ValueError(f"steps must be >= 1, got {steps}.")
+        self.steps = steps
+
+    def forward(self, x: Tensor) -> Tensor:
+        """Delay ``x``.
+
+        Args:
+            x: the sequence, shape ``(T, B, F)``.
+
+        Returns:
+            The delayed sequence, same shape.
+        """
+        absent = _absent(x)[..., None]
+        late = F.pad(x.masked_fill(absent, 0), (0, 0, 0, 0, self.steps, 0))[: len(x)]
+        return late.masked_fill(absent, torch.nan)
+
+
 class Delays(nn.Module):
     """Each step beside delayed copies: ``[x_t; x_(t-s); ...; x_(t-(k-1)s)]``.
 
