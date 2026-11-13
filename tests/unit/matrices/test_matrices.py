@@ -14,6 +14,7 @@ from torchdyno.matrices import (
     cycle,
     effective_spectral_radius,
     fast_spectral,
+    inhibitory,
     line,
     normal,
     polar,
@@ -128,6 +129,14 @@ def test_fast_spectral_reaches_about_the_radius_without_rescaling():
     sparse = Dense(800, 800, init=fast_spectral(0.9, connectivity=0.1))
     assert (sparse.weight != 0).float().mean().item() == pytest.approx(0.1, abs=0.01)
     assert spectral_radius(sparse) == pytest.approx(0.9, rel=0.05)
+
+
+def test_inhibitory_units_send_only_negative_weights():
+    torch.manual_seed(0)
+    weight = Dense(10, 10, init=inhibitory(uniform(1.0), 0.3)).weight.detach()
+    assert (weight[:, :3] <= 0).all() and (weight[:, 3:] >= 0).all()
+    scaled = Dense(10, 10, init=spectral(inhibitory(uniform(1.0), 0.3), 0.9))
+    assert spectral_radius(scaled) == pytest.approx(0.9)
 
 
 def test_effective_spectral_radius_mixes_the_identity_by_the_leak():
@@ -294,6 +303,7 @@ INVALID = {
     "too few units": (lambda: Dense(4, 4, init=small_world(4)), "more units"),
     "fast spectral rho": (lambda: fast_spectral(0.0), "rho"),
     "no connectivity": (lambda: fast_spectral(0.9, connectivity=0.0), r"\(0, 1\]"),
+    "inhibitory fraction": (lambda: inhibitory(uniform(1.0), 1.5), r"\[0, 1\]"),
 }
 
 

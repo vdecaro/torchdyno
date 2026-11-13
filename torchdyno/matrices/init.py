@@ -340,3 +340,34 @@ def fast_spectral(rho: float, connectivity: float = 1.0) -> Init:
             return tensor.mul_(kept)
 
     return init
+
+
+def inhibitory(init: Init, fraction: float) -> Init:
+    """Apply ``init``, then make the first ``fraction`` of the units inhibitory.
+
+    Every entry keeps its magnitude, and the columns of the first ``int(fraction
+    n)`` units turn negative, so each unit's outgoing weights share one sign,
+    as by Dale's principle. To rescale the result, wrap it:
+    ``spectral(inhibitory(init, fraction), rho)``.
+
+    Args:
+        init: the initialiser of the magnitudes.
+        fraction: the fraction of units with negative outgoing weights.
+
+    Returns:
+        An in-place initialiser.
+
+    Raises:
+        ValueError: if ``fraction`` is outside ``[0, 1]``.
+    """
+    if not 0 <= fraction <= 1:
+        raise ValueError(f"fraction must be in [0, 1], got {fraction}.")
+
+    def signed(tensor: Tensor) -> Tensor:
+        init(tensor)
+        with torch.no_grad():
+            tensor.abs_()
+            tensor[:, : int(fraction * tensor.shape[1])] *= -1
+            return tensor
+
+    return signed

@@ -78,6 +78,7 @@ TorchDyno adds these, some of which wrap another initialiser.
 | [`small_world()`][torchdyno.matrices.small_world] | a Watts-Strogatz graph: a ring lattice of `neighbours`, each link rewired with probability `rewire` |
 | [`spectral()`][torchdyno.matrices.spectral] | the draw of another initialiser, rescaled to a spectral radius |
 | [`fast_spectral()`][torchdyno.matrices.fast_spectral] | sparse `U(-a, a)` entries whose spectral radius is about `rho` for a large matrix, with no eigenvalue computed |
+| [`inhibitory()`][torchdyno.matrices.inhibitory] | the magnitudes of another initialiser's draw, negative on the outgoing weights of the first units |
 
 [`spectral()`][torchdyno.matrices.spectral] wraps another initialiser, which is how a
 reservoir gets its spectral radius whatever its sparsity or distribution.
