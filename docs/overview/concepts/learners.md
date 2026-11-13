@@ -19,6 +19,7 @@ ridge regression or trained by backprop by choosing the learner alone.
 | [`FORCE`][torchdyno.learners.FORCE] | the readout of a [`FeedbackCell`][torchdyno.sequence.FeedbackCell], while the loop runs | `l2`, `washout`, `forgetting` |
 | [`Backprop`][torchdyno.learners.Backprop] | every parameter that requires grad, by gradient descent | `loss_fn`, `optimizer`, `lr`, `epochs`, `scheduler`, `clip` |
 | [`IntrinsicPlasticity`][torchdyno.learners.IntrinsicPlasticity] | the gains and biases of tanh units, toward a Gaussian output | `lr`, `mu`, `sigma`, `epochs` |
+| [`SynapticPlasticity`][torchdyno.learners.SynapticPlasticity] | the recurrent weights, by a local Oja, Hebbian or BCM rule | `rule`, `lr`, `theta`, `normalize`, `epochs` |
 | [`QuantileBias`][torchdyno.learners.QuantileBias] | the biases of random convolutions, from quantiles of their outputs | `conv` |
 | [`Chain`][torchdyno.learners.Chain] | several learners, one after the other | the learners, in order |
 
@@ -44,6 +45,7 @@ from torchdyno.learners import (
     Chain,
     IntrinsicPlasticity,
     Ridge,
+    SynapticPlasticity,
     cache_features,
     evaluate,
 )
@@ -222,6 +224,24 @@ and `bias`, a `preactivation(u, h)` and a tanh activation, as a
 [`LeakyCell`][torchdyno.sequence.LeakyCell] does. It changes only the gains and
 biases, even if they are frozen. Fit the readout afterwards.
 [Intrinsic plasticity](../examples/esn_plasticity.md) shows the saturated units it repairs.
+
+[`SynapticPlasticity`][torchdyno.learners.SynapticPlasticity] is unsupervised too,
+and adapts the recurrent weights instead: after every step, each connection
+`W_ij` moves by a local rule of the state `x` before the step and `y` after it,
+such as Hebbian `lr y_i x_j`, Oja's `lr y_i (x_j - y_i W_ij)` or BCM's
+`lr y_i (y_i - theta) x_j`, each also available anti-Hebbian. Only nonzero
+entries change, so a sparse reservoir keeps its connections, and
+`normalize=True` rescales every row of `W` to unit norm after each step. A
+cell takes part if its `recurrent` matrix maps the state to itself, as a
+`LeakyCell`'s does.
+
+```python
+esn = nn.Sequential(reservoir(1), nn.Linear(100, 1))
+Chain(
+    SynapticPlasticity("oja", lr=1e-4),
+    Ridge(1e-6, washout=20),
+).fit(esn, train)
+```
 
 [`QuantileBias`][torchdyno.learners.QuantileBias] is the equivalent for random
 convolutions: it sets each kernel's bias from a quantile of its outputs on a
