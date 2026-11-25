@@ -39,6 +39,7 @@ nav = [
       "overview/examples/deep_esn.md",
       "overview/examples/paralesn.md",
       "overview/examples/es2n.md",
+      "overview/examples/nvar.md",
       "overview/examples/esn_plasticity.md",
       "overview/examples/rls_forcing.md",
       "overview/examples/force.md",

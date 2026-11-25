@@ -29,6 +29,10 @@ subdirectory of the repository.
 
     A reservoir that keeps its state through an orthogonal matrix recalls about three times as many past inputs as a plain one.
 
+-   [NVAR](nvar.md)
+
+    The input, its previous step and their products forecast a chaotic circuit in closed loop, with no reservoir at all.
+
 -   [Intrinsic plasticity](esn_plasticity.md)
 
     Intrinsic plasticity adapts a saturated reservoir before its ridge readout.

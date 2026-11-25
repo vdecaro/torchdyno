@@ -145,6 +145,7 @@ Each example composes a known model, fits it and prints its score in seconds.
 - [Echo state network](overview/examples/esn.md)
 - [Deep echo state network](overview/examples/deep_esn.md)
 - [Edge of stability ESN](overview/examples/es2n.md)
+- [NVAR](overview/examples/nvar.md)
 - [Intrinsic plasticity](overview/examples/esn_plasticity.md)
 
 </div>
