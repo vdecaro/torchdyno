@@ -11,6 +11,7 @@ from typing import (
 
 import torch
 
+from torchdyno.learners._steps import _after_each_step
 from torchdyno.learners.protocol import FitResult
 from torchdyno.matrices import (
     to_dense,
@@ -42,14 +43,14 @@ class SynapticPlasticity:
         anti-oja:     -lr y_i (x_j - y_i W_ij)
         bcm:           lr y_i (y_i - theta) x_j
 
-    averaged over the batch. Only nonzero entries change, so a sparse ``W`` keeps
-    its connections, and the update reaches a structured matrix through
-    [`update_()`][torchdyno.matrices.update_]. With ``normalize=True`` every row
-    of ``W`` is rescaled to unit norm after each step. A cell takes part if its
-    ``recurrent`` matrix maps the state to itself, as for
-    [`LeakyCell`][torchdyno.sequence.LeakyCell]. It is unsupervised (targets are
-    ignored) and changes only the recurrent matrices, even if they are frozen to
-    backprop. Fit the readout afterwards, e.g. with
+    averaged over the sequences that have the timestep. Only nonzero entries
+    change, so a sparse ``W`` keeps its connections, and the update reaches a
+    structured matrix through [`update_()`][torchdyno.matrices.update_]. With
+    ``normalize=True`` every row of ``W`` is rescaled to unit norm after each
+    step. A cell takes part if its ``recurrent`` matrix maps the state to
+    itself, as for [`LeakyCell`][torchdyno.sequence.LeakyCell]. It is
+    unsupervised (targets are ignored) and changes only the recurrent matrices,
+    even if they are frozen to backprop. Fit the readout afterwards, e.g. with
     [`Ridge`][torchdyno.learners.Ridge].
     """
 
@@ -110,19 +111,16 @@ class SynapticPlasticity:
                 "state to itself, such as LeakyCell."
             )
         rng = get_rng_state()
-        handles = [cell.register_forward_hook(self._adapt) for cell in cells]
-        try:
-            with torch.no_grad():
-                for _ in range(self.epochs):
-                    for x, _ in train:
-                        model(x)
-        finally:
-            for handle in handles:
-                handle.remove()
+        with torch.no_grad(), _after_each_step(model, cells, self._adapt):
+            for _ in range(self.epochs):
+                for x, _ in train:
+                    model(x)
         return FitResult(rng=rng)
 
     def _adapt(self, cell: Any, args: tuple[Tensor, Tensor], post: Tensor) -> None:
         """One step of the rule on ``cell.recurrent``, after the cell ran a timestep."""
+        if not len(post):
+            return
         pre, w = args[1], to_dense(cell.recurrent)
         if self.rule == "bcm":
             delta = (post * (post - self.theta)).T @ pre / len(pre)
