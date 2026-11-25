@@ -11,6 +11,7 @@ from typing import (
 
 import torch
 
+from torchdyno.learners._steps import _after_each_step
 from torchdyno.learners.protocol import FitResult
 from torchdyno.learners.synaptic import _adaptable
 from torchdyno.matrices import (
@@ -82,7 +83,8 @@ class StructuralPlasticity:
             window: the timesteps between two changes: a number, or a range
                 ``(low, high)`` whose lengths, ten log-spaced ones, are drawn at
                 random for every window; ``None`` takes each batch as one
-                window. A window left over at the end of a batch is dropped.
+                window. A timestep absent from every sequence of the batch does
+                not count, and a window left over at the end of it is dropped.
             homeostasis: the activity, ``"mean"`` or ``"variance"`` (the
                 standard deviation) of each unit's state.
             max_partners: the incoming connections beyond which a unit only
@@ -161,7 +163,7 @@ class StructuralPlasticity:
 
         def collect(cell: nn.Module, _args: object, post: Tensor) -> None:
             seen[cell] = seen.get(cell, 0) + 1
-            if seen[cell] <= self.washout:
+            if seen[cell] <= self.washout or not len(post):
                 return
             window = states.setdefault(cell, [])
             window.append(post)
@@ -170,23 +172,18 @@ class StructuralPlasticity:
             if cell not in lengths:
                 lengths[cell] = self._length()
             if len(window) == lengths[cell]:
-                self._change(cell, torch.stack(window))
+                self._change(cell, window)
                 window.clear()
                 del lengths[cell]
 
-        handles = [cell.register_forward_hook(collect) for cell in cells]
-        try:
-            with torch.no_grad():
-                for _ in range(self.epochs):
-                    for x, _ in train:
-                        seen.clear()
-                        states.clear()
-                        lengths.clear()
-                        model(x)
-                        self._change_on_batch(states)
-        finally:
-            for handle in handles:
-                handle.remove()
+        with torch.no_grad(), _after_each_step(model, cells, collect):
+            for _ in range(self.epochs):
+                for x, _ in train:
+                    seen.clear()
+                    states.clear()
+                    lengths.clear()
+                    model(x)
+                    self._change_on_batch(states)
         return FitResult(rng=rng)
 
     def _length(self) -> int:
@@ -199,13 +196,13 @@ class StructuralPlasticity:
             return
         for cell, window in states.items():
             if len(window) >= _MIN_WINDOW:
-                self._change(cell, torch.stack(window))
+                self._change(cell, window)
 
-    def _change(self, cell: Any, states: Tensor) -> None:
-        """One change of ``cell.recurrent`` on the ``(T, B, H)`` states of a window."""
+    def _change(self, cell: Any, states: list[Tensor]) -> None:
+        """One change of ``cell.recurrent`` on the ``(B, H)`` states of a window."""
         w = to_dense(cell.recurrent)
         new = w.clone()
-        flat = states.flatten(0, 1)
+        flat = torch.cat(states)
         if self.homeostasis == "mean":
             z = ((flat - self.target) / self.spread).mean(0)
         else:
@@ -216,7 +213,7 @@ class StructuralPlasticity:
             new[rows, cols] = (new[rows, cols] - self.increment).clamp(min=0)
         weak = z <= -1
         if weak.sum() > 1:
-            corr = torch.corrcoef(states[1:].flatten(0, 1).T)
+            corr = torch.corrcoef(torch.cat(states[1:]).T)
             connected = new != 0
             full = connected.sum(1) >= self.max_partners
             others = weak & ~torch.eye(len(z), dtype=torch.bool, device=z.device)

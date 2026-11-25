@@ -9,6 +9,7 @@ from tests.unit.compositions import (
 from torchdyno.learners import (
     IntrinsicPlasticity,
     Ridge,
+    StructuralPlasticity,
     SynapticPlasticity,
     evaluate,
 )
@@ -94,6 +95,8 @@ def test_ridge_and_evaluate_leave_out_the_steps_a_sequence_does_not_have():
 UNSUPERVISED = {
     "intrinsic": IntrinsicPlasticity(lr=0.05),
     "synaptic": SynapticPlasticity(lr=0.05),
+    "structural": StructuralPlasticity(0.5, 0.1, 0.05),
+    "structural windows": StructuralPlasticity(0.5, 0.1, 0.05, window=4),
 }
 
 

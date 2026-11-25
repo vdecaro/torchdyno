@@ -12,7 +12,8 @@ the absent steps:
 - every pooling skips NaN, so [`Last`][torchdyno.readout.Last] returns each
     sequence's own last step;
 - the learners and [`evaluate()`][torchdyno.learners.evaluate] leave absent steps of
-    time-aligned outputs out of every fit, loss and score.
+    time-aligned outputs out of every fit, loss and score, and the unsupervised
+    learners adapt a cell only on the steps a sequence has.
 
 Features that are NaN or infinite in only some positions of a step are an
 error, not padding: the learners raise rather than fit on them.
