@@ -106,6 +106,28 @@ def test_lag_delays_a_link_between_layers():
         Lag(0)
 
 
+@pytest.mark.parametrize("make", [Lag, Delays])
+@pytest.mark.parametrize("size", [1, 2, 5])
+def test_delaying_layers_carry_their_last_steps_until_reset(make, size):
+    torch.manual_seed(0)
+    x = torch.randn(10, 2, 3, requires_grad=True)
+    padded = x.masked_fill(torch.rand(10, 2, 1) < 0.2, torch.nan)
+    layer = make(4, carry=True)
+    chunks = [layer(chunk) for chunk in padded.split(size)]
+    whole = make(4)(padded)
+    torch.testing.assert_close(torch.cat(chunks), whole, equal_nan=True)
+    assert not layer.state.requires_grad
+    with pytest.raises(ValueError, match="reset_state"):
+        layer(x[:, :1])
+    layer.reset_state()
+    torch.testing.assert_close(layer(padded), whole, equal_nan=True)
+
+
+def test_a_layer_without_delay_carries_nothing():
+    layer, x = Delays(1, carry=True), torch.randn(8, 2, 3)
+    torch.testing.assert_close(torch.cat([layer(x[:4]), layer(x[4:])]), x)
+
+
 LAYERS = {
     "recurrent": lambda: Recurrent(SumCell()),
     "scan": lambda: Scan(lru(features=3).cell),

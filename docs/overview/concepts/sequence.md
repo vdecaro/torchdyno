@@ -279,6 +279,12 @@ torch.testing.assert_close(torch.cat([first, second]), Recurrent(stream.cell)(x)
 stream.reset_state()
 ```
 
+[`Lag`][torchdyno.sequence.Lag] and [`Delays`][torchdyno.sequence.Delays] take
+`carry=True` too, and keep the steps they delay. Every other layer reads each
+chunk on its own: a chunk's first difference is absent after `Diff`, and the
+kernels of [`RandomConv`][torchdyno.sequence.RandomConv] read nothing past its
+ends.
+
 !!! warning
 
     A carrying layer holds state between calls, which a validation pass will
