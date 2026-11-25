@@ -15,11 +15,13 @@ from torchdyno.matrices import (
     cycle,
     effective_spectral_radius,
     fast_spectral,
+    fixed_degree,
     inhibitory,
     line,
     normal,
     polar,
     small_world,
+    sparse,
     spectral,
     spectral_radius,
     to_dense,
@@ -131,6 +133,29 @@ def test_small_world_rewires_a_ring_lattice_keeping_every_link():
     assert not torch.equal(rewired, lattice)
     assert torch.equal(rewired, rewired.T) and rewired.sum() == lattice.sum()
     assert not rewired.diagonal().any()
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.cfloat])
+def test_sparse_keeps_the_draw_of_a_fraction_of_the_entries(dtype):
+    torch.manual_seed(0)
+    thin = Dense(300, 200, init=sparse(bernoulli(), 0.1), dtype=dtype).dense().detach()
+    kept = thin != 0
+    assert kept.float().mean().item() == pytest.approx(0.1, abs=0.01)
+    parts = torch.view_as_real(thin[kept]) if dtype.is_complex else thin[kept]
+    assert (parts.abs() == 1).all()
+    full = Dense(30, 30, init=sparse(uniform(1.0), 1.0)).weight
+    assert (full != 0).all()
+
+
+def test_fixed_degree_connects_every_unit_to_the_same_number():
+    torch.manual_seed(0)
+    incoming = Dense(40, 30, init=fixed_degree(bernoulli(), 5)).weight.detach()
+    assert ((incoming != 0).sum(1) == 5).all() and incoming.abs().max() == 1
+    assert (incoming != 0).sum(0).unique().numel() > 1
+    outgoing = Dense(40, 30, init=fixed_degree(bernoulli(), 5, "out")).weight.detach()
+    assert ((outgoing != 0).sum(0) == 5).all()
+    scaled = Dense(50, 50, init=spectral(fixed_degree(uniform(1.0), 5), 0.9))
+    assert spectral_radius(scaled) == pytest.approx(0.9)
 
 
 def test_fast_spectral_reaches_about_the_radius_without_rescaling():
@@ -313,6 +338,13 @@ INVALID = {
     "too few units": (lambda: Dense(4, 4, init=small_world(4)), "more units"),
     "fast spectral rho": (lambda: fast_spectral(0.0), "rho"),
     "no connectivity": (lambda: fast_spectral(0.9, connectivity=0.0), r"\(0, 1\]"),
+    "sparse connectivity": (lambda: sparse(uniform(1.0), 0.0), r"\(0, 1\]"),
+    "no degree": (lambda: fixed_degree(uniform(1.0), 0), ">= 1"),
+    "degree direction": (lambda: fixed_degree(uniform(1.0), 1, "both"), "direction"),
+    "degree too large": (
+        lambda: Dense(3, 4, init=fixed_degree(uniform(1.0), 4)),
+        "at most 3",
+    ),
     "inhibitory fraction": (lambda: inhibitory(uniform(1.0), 1.5), r"\[0, 1\]"),
 }
 

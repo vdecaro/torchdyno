@@ -76,6 +76,8 @@ TorchDyno adds these, some of which wrap another initialiser.
 | [`line()`][torchdyno.matrices.line] | a delay line: the ring without the connection that closes it |
 | [`cluster()`][torchdyno.matrices.cluster] | equal groups of units, connected with probability `p_in` inside a group and `p_out` across |
 | [`small_world()`][torchdyno.matrices.small_world] | a Watts-Strogatz graph: a ring lattice of `neighbours`, each link rewired with probability `rewire` |
+| [`sparse()`][torchdyno.matrices.sparse] | the draw of another initialiser, each entry kept with probability `connectivity` |
+| [`fixed_degree()`][torchdyno.matrices.fixed_degree] | the draw of another initialiser, with the same number of connections into (or out of) every unit |
 | [`block_input()`][torchdyno.matrices.block_input] | an input matrix whose every input drives its own block of units |
 | [`spectral()`][torchdyno.matrices.spectral] | the draw of another initialiser, rescaled to a spectral radius |
 | [`fast_spectral()`][torchdyno.matrices.fast_spectral] | sparse `U(-a, a)` entries whose spectral radius is about `rho` for a large matrix, with no eigenvalue computed |
@@ -91,16 +93,17 @@ Complex matrices draw their real and imaginary parts independently, except
 under [`polar()`][torchdyno.matrices.polar], which draws a modulus and a phase.
 
 ```python
-from torchdyno.matrices import cycle, normal, spectral, spectral_radius, uniform
+from torchdyno.matrices import cycle, normal, sparse, spectral, spectral_radius, uniform
 
 scaled = Dense(3, 100, init=uniform(torch.tensor([1.0, 0.5, 0.1])))
 reservoir = Dense(100, 100, init=spectral(normal(1.0), 0.9))
-sparse = Dense(100, 100, init=spectral(lambda w: nn.init.sparse_(w, 0.9), 0.9))
+thin = Dense(100, 100, init=spectral(sparse(uniform(1.0), 0.1), 0.9))
 ring = Dense(100, 100, init=cycle(0.9))
 print(spectral_radius(reservoir), spectral_radius(ring))  # 0.9 0.9
 
-from torchdyno.matrices import cluster, fast_spectral, small_world
+from torchdyno.matrices import cluster, fast_spectral, fixed_degree, small_world
 
+wired = Dense(100, 100, init=spectral(fixed_degree(normal(1.0), 10), 0.9))
 modular = Dense(90, 90, init=spectral(cluster(3, p_in=0.2, p_out=0.01), 0.9))
 lattice = Dense(100, 100, init=spectral(small_world(4, rewire=0.1), 0.9))
 large = Dense(2000, 2000, init=fast_spectral(0.9, connectivity=0.01))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import (
     TYPE_CHECKING,
+    Literal,
 )
 
 import torch
@@ -304,6 +305,72 @@ def small_world(
             return tensor.mul_(linked.to(tensor.device))
 
     return graph
+
+
+def sparse(init: Init, connectivity: float) -> Init:
+    """Apply ``init``, then keep each entry with probability ``connectivity``.
+
+    Args:
+        init: the initialiser of the entries kept.
+        connectivity: the probability that an entry is kept; the others are
+            zero.
+
+    Returns:
+        An in-place initialiser.
+
+    Raises:
+        ValueError: if ``connectivity`` is outside ``(0, 1]``.
+    """
+    if not 0 < connectivity <= 1:
+        raise ValueError(f"connectivity must be in (0, 1], got {connectivity}.")
+
+    def thinned(tensor: Tensor) -> Tensor:
+        init(tensor)
+        with torch.no_grad():
+            kept = torch.rand(tensor.shape, device=tensor.device) < connectivity
+            return tensor.mul_(kept)
+
+    return thinned
+
+
+def fixed_degree(
+    init: Init, degree: int, direction: Literal["in", "out"] = "in"
+) -> Init:
+    """Apply ``init``, then keep ``degree`` random entries of every row or column.
+
+    Args:
+        init: the initialiser of the entries kept.
+        degree: the connections of every unit; the other entries are zero.
+        direction: ``"in"`` counts the connections a unit receives, its row of
+            ``W``, and ``"out"`` those it sends, its column.
+
+    Returns:
+        An in-place initialiser, which raises ``ValueError`` on a matrix with
+        fewer than ``degree`` entries in that direction.
+
+    Raises:
+        ValueError: if ``degree`` is not positive or ``direction`` is unknown.
+    """
+    if degree < 1:
+        raise ValueError(f"degree must be >= 1, got {degree}.")
+    if direction not in ("in", "out"):
+        raise ValueError(f"Unknown direction {direction!r}. Choose from ['in', 'out'].")
+    dim = 1 if direction == "in" else 0
+
+    def wired(tensor: Tensor) -> Tensor:
+        if tensor.shape[dim] < degree:
+            raise ValueError(
+                f"The degree can be at most {tensor.shape[dim]}, got {degree}."
+            )
+        init(tensor)
+        with torch.no_grad():
+            order = torch.rand(tensor.shape, device=tensor.device)
+            kept = torch.zeros_like(order).scatter_(
+                dim, order.topk(degree, dim).indices, 1.0
+            )
+            return tensor.mul_(kept)
+
+    return wired
 
 
 def spectral(init: Init, rho: float) -> Init:
