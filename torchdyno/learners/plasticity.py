@@ -10,6 +10,7 @@ from typing import (
 import torch
 import torch.nn.functional as F
 
+from torchdyno.learners._steps import _after_each_step
 from torchdyno.learners.protocol import FitResult
 from torchdyno.reproducibility import get_rng_state
 
@@ -42,10 +43,10 @@ class IntrinsicPlasticity:
         dc = -1 + (2 + 1 / mu) h - h² / mu
 
     both with ``dg = -1 / g + dc x``, applied online, unit by unit, after every
-    timestep and averaged over the batch: ``c -= lr dc`` and ``g -= lr dg``. It
-    is unsupervised (targets are ignored) and changes only the gains and
-    biases, even if they are frozen to backprop. Fit the readout afterwards,
-    e.g. with [`Ridge`][torchdyno.learners.Ridge].
+    timestep and averaged over the sequences that have it: ``c -= lr dc`` and
+    ``g -= lr dg``. It is unsupervised (targets are ignored) and changes only
+    the gains and biases, even if they are frozen to backprop. Fit the readout
+    afterwards, e.g. with [`Ridge`][torchdyno.learners.Ridge].
     """
 
     def __init__(
@@ -105,19 +106,16 @@ class IntrinsicPlasticity:
                 f"must be > 0, got {self.mu}."
             )
         rng = get_rng_state()
-        handles = [cell.register_forward_hook(self._adapt) for cell in cells]
-        try:
-            with torch.no_grad():
-                for _ in range(self.epochs):
-                    for x, _ in train:
-                        model(x)
-        finally:
-            for handle in handles:
-                handle.remove()
+        with torch.no_grad(), _after_each_step(model, cells, self._adapt):
+            for _ in range(self.epochs):
+                for x, _ in train:
+                    model(x)
         return FitResult(rng=rng)
 
     def _adapt(self, cell: Any, args: tuple[Tensor, Tensor], _: Tensor) -> None:
         """One online step on the units of ``cell``, after it ran a timestep."""
+        if not len(args[0]):
+            return
         x = cell.preactivation(*args)
         h = cell.activation(cell.gain * x + cell.bias)
         if _is_sigmoid(cell.activation):
