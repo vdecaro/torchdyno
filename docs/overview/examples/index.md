@@ -33,6 +33,10 @@ subdirectory of the repository.
 
     The input, its previous step and their products forecast a chaotic circuit in closed loop, with no reservoir at all.
 
+-   [Liquid state machine](lif.md)
+
+    A frozen reservoir of spiking units, a fifth of them inhibitory, classifies sine waves by their frequency.
+
 -   [Intrinsic plasticity](esn_plasticity.md)
 
     Intrinsic plasticity adapts a saturated reservoir before its ridge readout.
