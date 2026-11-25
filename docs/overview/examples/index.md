@@ -25,6 +25,10 @@ subdirectory of the repository.
 
     Deep reservoir layers of linear complex modes, run by a parallel scan and mixed across modes, forecast the Lorenz system.
 
+-   [Edge of stability echo state network](es2n.md)
+
+    A reservoir that keeps its state through an orthogonal matrix recalls about three times as many past inputs as a plain one.
+
 -   [Intrinsic plasticity](esn_plasticity.md)
 
     Intrinsic plasticity adapts a saturated reservoir before its ridge readout.

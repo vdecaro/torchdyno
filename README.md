@@ -117,6 +117,7 @@ Each example composes a well-known model from TorchDyno's parts, fits it and pri
 - **Reservoirs:**
   - [echo state network](https://torchdyno.readthedocs.io/en/latest/overview/examples/esn/);
   - [deep echo state network](https://torchdyno.readthedocs.io/en/latest/overview/examples/deep_esn/);
+  - [edge of stability echo state network](https://torchdyno.readthedocs.io/en/latest/overview/examples/es2n/);
   - [intrinsic plasticity](https://torchdyno.readthedocs.io/en/latest/overview/examples/esn_plasticity/).
 - **Online learning:**
   - [recursive least squares in closed loop](https://torchdyno.readthedocs.io/en/latest/overview/examples/rls_forcing/);
