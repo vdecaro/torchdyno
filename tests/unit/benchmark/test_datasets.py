@@ -152,6 +152,18 @@ def test_flows_stay_on_their_attractors_deterministically(name):
     assert torch.equal(trajectory, generate(1000))
 
 
+@pytest.mark.parametrize("name", FLOWS)
+def test_flows_do_not_depend_on_the_default_dtype(name):
+    generate = FLOWS[name][0]
+    single = generate(1000)
+    torch.set_default_dtype(torch.float64)
+    try:
+        double = generate(1000)
+    finally:
+        torch.set_default_dtype(torch.float32)
+    assert torch.equal(single, double.float())
+
+
 def test_lorenz96_takes_a_start_of_its_size():
     assert lorenz96(2, n=4, start=(1.0, 2.0, 3.0, 4.0)).shape == (2, 4)
     with pytest.raises(ValueError, match="n must be"):

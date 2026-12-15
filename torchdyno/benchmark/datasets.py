@@ -18,7 +18,10 @@ from torchdyno.objectives import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import (
+        Callable,
+        Sequence,
+    )
 
     from torch import Tensor
 
@@ -177,13 +180,14 @@ def logistic_map(length: int, r: float = 3.9, start: float = 0.5) -> torch.Tenso
 
 def _rk4(
     field: Callable[[Tensor], Tensor],
-    start: Tensor,
+    start: Sequence[float],
     length: int,
     dt: float,
     substeps: int = 1,
 ) -> Tensor:
     """``ds/dt = field(s)`` sampled every ``dt``, in RK4 steps of ``dt / substeps``."""
-    s, h, points = start.double(), dt / substeps, []
+    # double whatever the default dtype: a chaotic flow amplifies any rounding
+    s, h, points = torch.tensor(start, dtype=torch.float64), dt / substeps, []
     for _ in range(length * substeps):
         k1 = field(s)
         k2 = field(s + h / 2 * k1)
@@ -223,7 +227,7 @@ def rossler(
         x, y, z = s
         return torch.stack([-y - z, x + a * y, b + z * (x - c)])
 
-    return _rk4(field, torch.tensor(start), length, dt)
+    return _rk4(field, start, length, dt)
 
 
 def multiscroll(
@@ -256,7 +260,7 @@ def multiscroll(
         x, y, z = s
         return torch.stack([a * (y - x), (c - a) * x - x * z + c * y, x * y - b * z])
 
-    return _rk4(field, torch.tensor(start), length, dt)
+    return _rk4(field, start, length, dt)
 
 
 def doublescroll(
@@ -295,7 +299,7 @@ def doublescroll(
         return torch.stack([v1 / r1 - g, g - i, v2 - r4 * i])
 
     # the sinh is stiff: steps of dt = 0.25 diverge, so take 5 per sample
-    return _rk4(field, torch.tensor(start), length, dt, substeps=5)
+    return _rk4(field, start, length, dt, substeps=5)
 
 
 def rabinovich_fabrikant(
@@ -333,7 +337,7 @@ def rabinovich_fabrikant(
             ]
         )
 
-    return _rk4(field, torch.tensor(start), length, dt)
+    return _rk4(field, start, length, dt)
 
 
 def lorenz96(
@@ -365,17 +369,14 @@ def lorenz96(
     if n < 4:  # noqa: PLR2004 x_(i-2) to x_(i+1) must be distinct
         raise ValueError(f"n must be >= 4, got {n}.")
     if start is None:
-        state = torch.full((n,), forcing)
-        state[0] += 0.01
+        start = (forcing + 0.01, *[forcing] * (n - 1))
     elif len(start) != n:
         raise ValueError(f"start must have n={n} values, got {len(start)}.")
-    else:
-        state = torch.tensor(start)
 
     def field(x: Tensor) -> Tensor:
         return (x.roll(-1) - x.roll(2)) * x.roll(1) - x + forcing
 
-    return _rk4(field, state, length, dt)
+    return _rk4(field, start, length, dt)
 
 
 def kuramoto_sivashinsky(

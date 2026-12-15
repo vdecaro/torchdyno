@@ -17,7 +17,7 @@ uv run python -m examples.nvar
 It prints the distance between the generated and the true state after 10, 25 and 50 closed-loop steps:
 
 ```text
-closed-loop error after 10, 25, 50 steps: 0.0141, 0.0169, 0.0410
+closed-loop error after 10, 25, 50 steps: 0.0073, 0.0068, 0.0226
 ```
 
 Two states of the circuit taken at random are about 1.9 apart. The last digits can differ across machines and PyTorch versions.
