@@ -446,7 +446,7 @@ def fast_spectral(rho: float, connectivity: float = 1.0) -> Init:
 def inhibitory(init: Init, fraction: float) -> Init:
     """Apply ``init``, then make the first ``fraction`` of the units inhibitory.
 
-    Every entry keeps its magnitude, and the columns of the first ``int(fraction
+    Every entry keeps its magnitude, and the columns of the first ``round(fraction
     n)`` units turn negative, so each unit's outgoing weights share one sign,
     as by Dale's principle, e.g. for the spiking units of
     [`LIFCell`][torchdyno.sequence.LIFCell]. To rescale the result, wrap it:
@@ -469,7 +469,7 @@ def inhibitory(init: Init, fraction: float) -> Init:
         init(tensor)
         with torch.no_grad():
             tensor.abs_()
-            tensor[:, : int(fraction * tensor.shape[1])] *= -1
+            tensor[:, : round(fraction * tensor.shape[1])] *= -1
             return tensor
 
     return signed

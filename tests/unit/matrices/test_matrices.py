@@ -171,6 +171,8 @@ def test_inhibitory_units_send_only_negative_weights():
     torch.manual_seed(0)
     weight = Dense(10, 10, init=inhibitory(uniform(1.0), 0.3)).weight.detach()
     assert (weight[:, :3] <= 0).all() and (weight[:, 3:] >= 0).all()
+    most = Dense(90, 90, init=inhibitory(uniform(1.0), 0.7)).weight  # 0.7 * 90 < 63
+    assert (most <= 0).all(0).sum() == 63
     scaled = Dense(10, 10, init=spectral(inhibitory(uniform(1.0), 0.3), 0.9))
     assert spectral_radius(scaled) == pytest.approx(0.9)
 
