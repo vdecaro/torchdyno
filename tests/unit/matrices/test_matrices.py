@@ -67,7 +67,7 @@ def test_initialisers():
     assert Dense(200, 200, init=normal(0.5)).weight.std().item() == pytest.approx(
         0.5, rel=0.02
     )
-    rescaled = Dense(30, 30, init=spectral(uniform(1.0), 0.9))
+    rescaled = Dense(30, 30, init=spectral(uniform(1.0), 0.9), dtype=torch.float64)
     assert spectral_radius(rescaled) == pytest.approx(0.9)
 
 
@@ -154,7 +154,9 @@ def test_fixed_degree_connects_every_unit_to_the_same_number():
     assert (incoming != 0).sum(0).unique().numel() > 1
     outgoing = Dense(40, 30, init=fixed_degree(bernoulli(), 5, "out")).weight.detach()
     assert ((outgoing != 0).sum(0) == 5).all()
-    scaled = Dense(50, 50, init=spectral(fixed_degree(uniform(1.0), 5), 0.9))
+    scaled = Dense(
+        50, 50, init=spectral(fixed_degree(uniform(1.0), 5), 0.9), dtype=torch.float64
+    )
     assert spectral_radius(scaled) == pytest.approx(0.9)
 
 
@@ -173,7 +175,9 @@ def test_inhibitory_units_send_only_negative_weights():
     assert (weight[:, :3] <= 0).all() and (weight[:, 3:] >= 0).all()
     most = Dense(90, 90, init=inhibitory(uniform(1.0), 0.7)).weight  # 0.7 * 90 < 63
     assert (most <= 0).all(0).sum() == 63
-    scaled = Dense(10, 10, init=spectral(inhibitory(uniform(1.0), 0.3), 0.9))
+    scaled = Dense(
+        10, 10, init=spectral(inhibitory(uniform(1.0), 0.3), 0.9), dtype=torch.float64
+    )
     assert spectral_radius(scaled) == pytest.approx(0.9)
 
 
