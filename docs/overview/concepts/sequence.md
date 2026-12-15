@@ -25,12 +25,13 @@ independently.
 
 | Cell | Update | Composes |
 |---|---|---|
-| [`LeakyCell`][torchdyno.sequence.LeakyCell] | a leaky integrator `h' = (1 - a) h + a φ(g ⊙ (B u + W h) + c)` | echo state networks |
+| [`LeakyCell`][torchdyno.sequence.LeakyCell] | a leaky integrator `h' = (1 - a) h + a φ(g ⊙ (B u + W h) + c)`, the kept `h` optionally through a matrix `O` | echo state networks, ES2N |
+| [`LIFCell`][torchdyno.sequence.LIFCell] | leaky integrate-and-fire units: the potential integrates `B u + W s` and resets to zero when the unit spikes; the state is `[v; s]` | spiking reservoirs, liquid state machines |
 | [`EulerCell`][torchdyno.sequence.EulerCell] | an Euler step `h' = h + ε ⊙ f(u, h)` of a vector field, e.g. [`LeakyField`][torchdyno.sequence.LeakyField] | AdaDiag, SCN |
 | [`OscillatorCell`][torchdyno.sequence.OscillatorCell] | coupled damped oscillators, positions and velocities side by side | coRNN |
 | [`ClosedFormCell`][torchdyno.sequence.ClosedFormCell] | a closed-form continuous-time update from a backbone | CfC |
 | [`LinearDiagonalCell`][torchdyno.sequence.LinearDiagonalCell] | `h' = a ⊙ h + s ⊙ (B u)`, with `(a, s)` from [`RingDiagonal`][torchdyno.sequence.RingDiagonal], [`ZOHDiagonal`][torchdyno.sequence.ZOHDiagonal] or [`LeakyDiagonal`][torchdyno.sequence.LeakyDiagonal], or computed from the input | LRU, S4D, ParalESN |
-| [`FeedbackCell`][torchdyno.sequence.FeedbackCell] | any cell that also reads a readout of its own state | closed loops, FORCE |
+| [`FeedbackCell`][torchdyno.sequence.FeedbackCell] | any cell that also reads what a later layer output at the last step: a readout of its state, or another cell | closed loops, FORCE, top-down feedback |
 
 Each cell checks that its matrices match the state at construction, and raises
 `ValueError` with the offending width, rather than failing in the middle of
@@ -75,6 +76,45 @@ print(states.shape)
 A leak below one makes the state a slow average of what the cell would
 otherwise compute, which suits slow signals; one is a memoryless update of the
 input and the previous state.
+
+A `retain` matrix `O` maps the state that is kept, `(1 - a) O h`. A frozen
+orthogonal one makes the edge-of-stability echo state network (ES2N) of Ceni
+and Gallicchio, whose proximity is the leak:
+
+```python
+es2n_cell = LeakyCell(
+    input=Dense(2, 64, init=uniform(1.0)),
+    recurrent=Dense(64, 64, init=spectral(uniform(1.0), 0.9)),
+    leak=0.1,
+    retain=Dense(64, 64, init=nn.init.orthogonal_).requires_grad_(False),
+)
+print(Recurrent(es2n_cell)(x).shape)  # (100, 4, 64)
+```
+
+### Spiking cells
+
+[`LIFCell`][torchdyno.sequence.LIFCell] makes a pool of leaky integrate-and-fire
+units, the spiking reservoir of a liquid state machine. Each step, every
+unit's potential `v` loses a fraction `leak` of itself and integrates the
+input `B u` and the spikes `W s` of the last step; a unit whose potential
+crosses `threshold` spikes and resets to zero. The state `[v; s]` holds the
+potentials and the spikes side by side, so the readout sees both.
+[`inhibitory()`][torchdyno.matrices.inhibitory] draws a `W` whose first units
+only inhibit. Spikes carry no gradient: fit the readout, not the cell.
+
+```python
+from torchdyno.matrices import inhibitory
+from torchdyno.sequence import LIFCell
+
+liquid = Recurrent(
+    LIFCell(
+        input=Dense(2, 64, init=uniform(1.0)),
+        recurrent=Dense(64, 64, init=spectral(inhibitory(uniform(1.0), 0.2), 1.0)),
+        leak=0.2,
+    )
+)
+print(liquid(x).shape)  # (100, 4, 128): potentials, then spikes
+```
 
 ### Continuous-time cells
 
@@ -187,6 +227,28 @@ print(loop(torch.zeros(30, 2, 0)).shape)  # (30, 2, 1)
 [`FORCE`][torchdyno.learners.FORCE] fits that readout while the loop runs; see
 [FORCE](../examples/force.md).
 
+The layer fed back can also be a cell that reads the state, such as a second
+reservoir above the first: `FeedbackCell(lower, upper)` runs `h' =
+lower([u; s], h)`, then `s' = upper(h', s)`, and feeds `s` back at the next
+step. The two states run side by side as one, `[h; s]`, as a
+[`Stack`][torchdyno.sequence.Stack] of the two layers would output them.
+
+```python
+top_down = Recurrent(
+    FeedbackCell(
+        LeakyCell(
+            input=Dense(1 + 32, 64, init=uniform(1.0)),
+            recurrent=Dense(64, 64, init=spectral(uniform(1.0), 0.9)),
+        ),
+        LeakyCell(
+            input=Dense(64, 32, init=uniform(1.0)),
+            recurrent=Dense(32, 32, init=spectral(uniform(1.0), 0.9)),
+        ),
+    )
+)
+print(top_down(torch.randn(30, 2, 1)).shape)  # (30, 2, 96)
+```
+
 ## Layers
 
 [`Recurrent`][torchdyno.sequence.Recurrent] runs a cell step by step.
@@ -217,6 +279,12 @@ torch.testing.assert_close(torch.cat([first, second]), Recurrent(stream.cell)(x)
 stream.reset_state()
 ```
 
+[`Lag`][torchdyno.sequence.Lag] and [`Delays`][torchdyno.sequence.Delays] take
+`carry=True` too, and keep the steps they delay. Every other layer reads each
+chunk on its own: a chunk's first difference is absent after `Diff`, and the
+kernels of [`RandomConv`][torchdyno.sequence.RandomConv] read nothing past its
+ends.
+
 !!! warning
 
     A carrying layer holds state between calls, which a validation pass will
@@ -238,6 +306,9 @@ longer to compile.
 | [`Sum`][torchdyno.sequence.Sum] | runs modules side by side and adds them, e.g. a residual connection |
 | [`Reverse`][torchdyno.sequence.Reverse] | runs a layer from the last step to the first, with the output aligned to the input |
 | [`Diff`][torchdyno.sequence.Diff] | the first difference over time |
+| [`Lag`][torchdyno.sequence.Lag] | the input `d` steps late, `x_(t-d)`: a delayed link between two layers |
+| [`Delays`][torchdyno.sequence.Delays] | each step beside delayed copies of the input, `[x_t; x_(t-s); ...]` |
+| [`Monomials`][torchdyno.sequence.Monomials] | every distinct product of `order` features at each step |
 
 `Stack` is a `Recurrent` per layer, each reading the previous layer's
 output, so the next layer's input width is the previous layer's state size;
@@ -254,6 +325,30 @@ print([part(x).shape[-1] for part in (bidirectional, deep, residual)])  # [128, 
 
 change = Diff()(states)  # NaN at the first step, which has no predecessor
 assert change[0].isnan().all()
+```
+
+`Lag` delays whatever passes through it, so it links two layers with a delay:
+the second reservoir below reads the first one's states three steps late. The
+lagged steps are zero before the first one.
+
+```python
+from torchdyno.sequence import Lag
+
+delayed = nn.Sequential(Recurrent(esn_cell(2)), Lag(3), Recurrent(esn_cell(64)))
+print(delayed(x).shape)  # (100, 4, 64)
+```
+
+`Delays` and `Monomials` build the nonlinear vector autoregression of
+next-generation reservoir computing (Gauthier et al., 2021): the input and its
+delayed copies, beside their quadratic products, read out linearly. The
+copies are zero before the first step, so score after a washout of
+`(steps - 1) · stride` steps.
+
+```python
+from torchdyno.sequence import Delays, Monomials
+
+nvar = nn.Sequential(Delays(2), Concat(nn.Identity(), Monomials(2)))
+print(nvar(x).shape)  # (100, 4, 14): 4 linear and 10 quadratic features
 ```
 
 !!! note

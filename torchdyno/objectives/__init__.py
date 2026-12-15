@@ -18,16 +18,22 @@ from .classification import (
     TimestepClassification,
 )
 from .regression import (
+    MAE,
     MSE,
     NRMSE,
+    R2,
+    RMSE,
     MemoryCapacity,
     Regression,
 )
 
 __all__ = [
     "F1",
+    "MAE",
     "MSE",
     "NRMSE",
+    "R2",
+    "RMSE",
     "Accuracy",
     "BalancedAccuracy",
     "ConfusionMatrix",

@@ -76,11 +76,11 @@ details.
 
 | Level | Typical parts | Read next |
 |---|---|---|
-| Matrices | `Dense`, `Diagonal`, `BlockDiagonal`, `SkewCoupling`, and the initialisers `uniform`, `normal`, `polar`, `cycle` and `spectral` | [Matrices](matrices.md) |
+| Matrices | `Dense`, `Diagonal`, `BlockDiagonal`, `SkewCoupling`, and initialisers such as `uniform`, `normal`, `cycle` and `spectral` | [Matrices](matrices.md) |
 | Sequence maps | `LeakyCell` and the other cells, `Recurrent` and `Scan`, `Mix`, `RandomConv`, `Stack`, `Concat`, `Sum` | [Sequence maps](sequence.md) |
 | Readout | `Last`, `Mean`, `Max`, `PPV` and kin, then `nn.Linear` | [Readout](readout.md) |
 | Objectives | `Accuracy`, `NRMSE` and other metrics, and the tasks that bundle them with a loss | [Objectives](objectives.md) |
-| Learners | `Ridge`, `RLS`, `FORCE`, `Backprop`, `IntrinsicPlasticity`, `QuantileBias`, `Chain` | [Learners](learners.md) |
+| Learners | `Ridge`, `RLS`, `LMS`, `FORCE`, `Backprop`, `IntrinsicPlasticity`, `SynapticPlasticity`, `StructuralPlasticity`, `QuantileBias`, `Chain` | [Learners](learners.md) |
 
 Every level is open: a part only has to follow its level's contract, and the
 rest of the library works with it. [Writing your own parts](../advanced/custom-parts.md) shows how to

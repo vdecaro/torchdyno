@@ -7,7 +7,10 @@ from tests.unit.compositions import (
     reservoir,
 )
 from torchdyno.learners import (
+    IntrinsicPlasticity,
     Ridge,
+    StructuralPlasticity,
+    SynapticPlasticity,
     evaluate,
 )
 from torchdyno.readout import (
@@ -18,7 +21,11 @@ from torchdyno.readout import (
 )
 from torchdyno.sequence import (
     Concat,
+    Diff,
+    FeedbackCell,
     RandomConv,
+    Recurrent,
+    Reverse,
     Scan,
 )
 
@@ -83,3 +90,62 @@ def test_ridge_and_evaluate_leave_out_the_steps_a_sequence_does_not_have():
         model, [(_batch(short, long, "end"), _batch(y_short, y_long, "end"))], probe
     )
     assert seen["rows"] == (5 + 8, 5 + 8)
+
+
+UNSUPERVISED = {
+    "intrinsic": IntrinsicPlasticity(lr=0.05),
+    "synaptic": SynapticPlasticity(lr=0.05),
+    "structural": StructuralPlasticity(0.5, 0.1, 0.05),
+    "structural windows": StructuralPlasticity(0.5, 0.1, 0.05, window=4),
+}
+
+
+def _adapted(learner, layers, x):
+    """The parameters of the reservoir in ``layers(reservoir)`` adapted on ``x``."""
+    torch.manual_seed(0)
+    layer = reservoir(features=2, dtype=torch.float64)
+    before = {k: v.clone() for k, v in layer.state_dict().items()}
+    learner.fit(layers(layer), [(x, None)])
+    after = layer.state_dict()
+    assert any(not torch.equal(before[k], after[k]) for k in after)
+    return after
+
+
+def _nested(layer):
+    """The reservoir's cell inside another cell, which feeds nothing back."""
+    return Recurrent(FeedbackCell(layer.cell, lambda h: h[:, :0]))
+
+
+@pytest.mark.parametrize("layers", [nn.Sequential, Reverse, _nested])
+@pytest.mark.parametrize("learner", UNSUPERVISED.values(), ids=UNSUPERVISED.keys())
+def test_unsupervised_learners_leave_out_the_steps_a_sequence_does_not_have(
+    learner, layers
+):
+    torch.manual_seed(0)
+    x = torch.randn(12, 2, 2, dtype=torch.float64)
+    padded = torch.full((40, 3, 2), torch.nan, dtype=torch.float64)
+    padded[5:17, :2] = x  # padded at both ends, beside a sequence with no step
+    expected = _adapted(learner, layers, x)
+    torch.testing.assert_close(_adapted(learner, layers, padded), expected)
+
+
+@pytest.mark.parametrize("learner", UNSUPERVISED.values(), ids=UNSUPERVISED.keys())
+def test_unsupervised_learners_leave_out_a_step_absent_only_inside_the_model(learner):
+    torch.manual_seed(0)
+    x = torch.randn(13, 2, 2, dtype=torch.float64)
+    inside = _adapted(learner, lambda layer: nn.Sequential(Diff(), layer), x)
+    expected = _adapted(learner, nn.Sequential, x.diff(dim=0))
+    torch.testing.assert_close(inside, expected)
+
+
+@pytest.mark.parametrize("learner", UNSUPERVISED.values(), ids=UNSUPERVISED.keys())
+def test_unsupervised_learners_adapt_a_layer_whose_cell_another_shares(learner):
+    torch.manual_seed(0)
+    x = torch.randn(12, 2, 2, dtype=torch.float64)
+    padded = torch.cat([x, torch.full_like(x[:5], torch.nan)])
+
+    def tied(layer):
+        return Concat(layer, Reverse(Recurrent(layer.cell)))
+
+    expected = _adapted(learner, tied, x)
+    torch.testing.assert_close(_adapted(learner, tied, padded), expected)

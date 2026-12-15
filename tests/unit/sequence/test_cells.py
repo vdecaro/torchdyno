@@ -10,6 +10,8 @@ from tests.unit.compositions import (
     adadiag,
     cfc,
     cornn,
+    es2n,
+    lif,
     reservoir,
     scn,
 )
@@ -20,6 +22,7 @@ from torchdyno.sequence import (
     Gate,
     LeakyCell,
     LeakyField,
+    LIFCell,
     LinearDiagonalCell,
     OscillatorCell,
     Recurrent,
@@ -104,6 +107,43 @@ def test_reservoir():
     _assert_matches(
         layer, _reservoir_step(layer.cell), torch.randn(20, 3, 2, dtype=DTYPE)
     )
+
+
+def test_es2n_keeps_the_state_through_an_orthogonal_matrix():
+    torch.manual_seed(0)
+    layer = es2n(proximity=0.1, dtype=DTYPE)
+    cell = layer.cell
+    w_in, b, w, o = (
+        cell.input.weight,
+        cell.input.bias,
+        cell.recurrent.weight,
+        cell.retain.weight,
+    )
+    torch.testing.assert_close(o @ o.T, torch.eye(16, dtype=DTYPE))
+
+    def step(u, h):
+        return 0.9 * h @ o.T + 0.1 * torch.tanh(u @ w_in.T + b + h @ w.T)
+
+    _assert_matches(layer, step, torch.randn(20, 3, 2, dtype=DTYPE))
+
+
+def test_lif_units_spike_and_reset_above_the_threshold():
+    torch.manual_seed(0)
+    layer = lif(leak=0.2, dtype=DTYPE)
+    cell = layer.cell
+    w_in, b, w = cell.input.weight, cell.input.bias, cell.recurrent.weight
+    assert (w[:, :3] <= 0).all() and (w[:, 3:] >= 0).all()
+
+    def step(u, state):
+        v, s = state[:, :16], state[:, 16:]
+        v = 0.8 * v + u @ w_in.T + b + s @ w.T
+        fired = (v > 1.0).to(DTYPE)
+        return torch.cat([v * (1 - fired), fired], -1)
+
+    x = torch.randn(30, 3, 2, dtype=DTYPE)
+    _assert_matches(layer, step, x)
+    spikes = layer(x)[..., 16:]
+    assert 0 < spikes.mean() < 1
 
 
 def test_deep_reservoir_reads_every_layer_or_the_last():
@@ -198,6 +238,7 @@ def _field():
     ("make", "name"),
     [
         (lambda: LeakyCell(Dense(2, 4), Dense(4, 4), leak=torch.rand(4)), "leak"),
+        (lambda: LIFCell(Dense(2, 4), Dense(4, 4), leak=torch.rand(4)), "leak"),
         (
             lambda: EulerCell(_field(), step=torch.rand(4)),
             "step",
@@ -212,6 +253,9 @@ def test_tensor_hyperparameters_follow_the_cell(make, name):
 
 
 MISMATCHED = {
+    "leaky retain": lambda: LeakyCell(Dense(2, 4), Dense(4, 4), retain=Dense(4, 3)),
+    "lif recurrent": lambda: LIFCell(Dense(2, 4), Dense(3, 4)),
+    "lif leak tensor": lambda: LIFCell(Dense(2, 4), Dense(4, 4), leak=torch.zeros(3)),
     "field input": lambda: LeakyField(Dense(2, 3), Dense(4, 4)),
     "field recurrent": lambda: LeakyField(Dense(2, 4), Dense(3, 4)),
     "field coupling": lambda: LeakyField(Dense(2, 4), Dense(4, 4), Dense(4, 3)),
@@ -244,6 +288,8 @@ OUT_OF_RANGE = {
     ),
     "leak above one": lambda: LeakyCell(Dense(2, 4), Dense(4, 4), leak=1.5),
     "leak of zero": lambda: LeakyCell(Dense(2, 4), Dense(4, 4), leak=0.0),
+    "lif leak": lambda: LIFCell(Dense(2, 4), Dense(4, 4), leak=-0.1),
+    "lif threshold": lambda: LIFCell(Dense(2, 4), Dense(4, 4), threshold=0.0),
     "oscillator nan dt": lambda: OscillatorCell(Dense(2, 4), Dense(8, 4), dt=math.nan),
     "closed form nan dt": lambda: ClosedFormCell(
         nn.Identity(), Dense(6, 8), dt=math.nan

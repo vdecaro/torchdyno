@@ -12,6 +12,7 @@ from .cells import (
     EulerCell,
     FeedbackCell,
     Gate,
+    LIFCell,
     LeakyCell,
     LeakyDiagonal,
     LeakyField,
@@ -32,12 +33,15 @@ from .convolution import (
     rocket,
 )
 from .mixing import Mix
+from .polynomial import Monomials
 from .recurrent import (
     Recurrent,
     Scan,
 )
 from .time import (
+    Delays,
     Diff,
+    Lag,
     Reverse,
 )
 
@@ -45,16 +49,20 @@ __all__ = [
     "Cell",
     "ClosedFormCell",
     "Concat",
+    "Delays",
     "Diff",
     "EulerCell",
     "FeedbackCell",
     "Gate",
     "Kernels",
+    "LIFCell",
+    "Lag",
     "LeakyCell",
     "LeakyDiagonal",
     "LeakyField",
     "LinearDiagonalCell",
     "Mix",
+    "Monomials",
     "OscillatorCell",
     "RandomConv",
     "Recurrent",

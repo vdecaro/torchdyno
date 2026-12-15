@@ -9,9 +9,19 @@ from torchdyno.matrices import (
     Dense,
     Diagonal,
     SkewCoupling,
+    bernoulli,
+    block_input,
+    cluster,
     cycle,
+    effective_spectral_radius,
+    fast_spectral,
+    fixed_degree,
+    inhibitory,
+    line,
     normal,
     polar,
+    small_world,
+    sparse,
     spectral,
     spectral_radius,
     to_dense,
@@ -57,7 +67,7 @@ def test_initialisers():
     assert Dense(200, 200, init=normal(0.5)).weight.std().item() == pytest.approx(
         0.5, rel=0.02
     )
-    rescaled = Dense(30, 30, init=spectral(uniform(1.0), 0.9))
+    rescaled = Dense(30, 30, init=spectral(uniform(1.0), 0.9), dtype=torch.float64)
     assert spectral_radius(rescaled) == pytest.approx(0.9)
 
 
@@ -80,6 +90,105 @@ def test_cycle_is_a_ring_with_its_weight_as_spectral_radius():
     torch.testing.assert_close(ring.weight.detach(), expected)
     assert spectral_radius(ring) == pytest.approx(0.7)
     assert spectral_radius(nn.Linear(4, 4)) > 0
+
+
+def test_line_is_the_ring_without_its_last_connection():
+    delay = Dense(5, 5, init=line(0.7)).weight.detach()
+    torch.testing.assert_close(delay, 0.7 * torch.diag(torch.ones(4), -1))
+
+
+def test_bernoulli_draws_signs():
+    torch.manual_seed(0)
+    signs = Dense(100, 100, init=bernoulli(0.3)).weight.detach()
+    assert set(signs.unique().tolist()) == {-1.0, 1.0}
+    assert (signs > 0).float().mean().item() == pytest.approx(0.3, abs=0.02)
+
+
+def test_block_input_gives_every_input_its_own_units():
+    torch.manual_seed(0)
+    weight = Dense(3, 6, init=block_input()).weight.detach()
+    expected = torch.eye(3).repeat_interleave(2, dim=0).bool()
+    assert torch.equal(weight != 0, expected)
+    assert weight.min() >= 0 and weight.max() < 1
+
+
+def test_cluster_connects_inside_and_across_groups_by_their_probabilities():
+    torch.manual_seed(0)
+    blocks = torch.block_diag(*[torch.ones(3, 3)] * 3).bool()
+    separate = Dense(9, 9, init=cluster(3, p_in=1.0, p_out=0.0)).weight.detach()
+    assert torch.equal(separate != 0, blocks)
+    linked = Dense(300, 300, init=cluster(3, p_in=0.5, p_out=0.1)).weight.detach() != 0
+    inside = torch.block_diag(*[torch.ones(100, 100)] * 3).bool()
+    assert linked[inside].float().mean().item() == pytest.approx(0.5, abs=0.02)
+    assert linked[~inside].float().mean().item() == pytest.approx(0.1, abs=0.02)
+
+
+def test_small_world_rewires_a_ring_lattice_keeping_every_link():
+    torch.manual_seed(0)
+    lattice = Dense(10, 10, init=small_world(4, rewire=0.0)).weight.detach() != 0
+    apart = (torch.arange(10)[:, None] - torch.arange(10)).abs()
+    on_ring = torch.minimum(apart, 10 - apart)
+    assert torch.equal(lattice, (on_ring >= 1) & (on_ring <= 2))
+    rewired = Dense(10, 10, init=small_world(4, rewire=1.0)).weight.detach() != 0
+    assert not torch.equal(rewired, lattice)
+    assert torch.equal(rewired, rewired.T) and rewired.sum() == lattice.sum()
+    assert not rewired.diagonal().any()
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.cfloat])
+def test_sparse_keeps_the_draw_of_a_fraction_of_the_entries(dtype):
+    torch.manual_seed(0)
+    thin = Dense(300, 200, init=sparse(bernoulli(), 0.1), dtype=dtype).dense().detach()
+    kept = thin != 0
+    assert kept.float().mean().item() == pytest.approx(0.1, abs=0.01)
+    parts = torch.view_as_real(thin[kept]) if dtype.is_complex else thin[kept]
+    assert (parts.abs() == 1).all()
+    full = Dense(30, 30, init=sparse(uniform(1.0), 1.0)).weight
+    assert (full != 0).all()
+
+
+def test_fixed_degree_connects_every_unit_to_the_same_number():
+    torch.manual_seed(0)
+    incoming = Dense(40, 30, init=fixed_degree(bernoulli(), 5)).weight.detach()
+    assert ((incoming != 0).sum(1) == 5).all() and incoming.abs().max() == 1
+    assert (incoming != 0).sum(0).unique().numel() > 1
+    outgoing = Dense(40, 30, init=fixed_degree(bernoulli(), 5, "out")).weight.detach()
+    assert ((outgoing != 0).sum(0) == 5).all()
+    scaled = Dense(
+        50, 50, init=spectral(fixed_degree(uniform(1.0), 5), 0.9), dtype=torch.float64
+    )
+    assert spectral_radius(scaled) == pytest.approx(0.9)
+
+
+def test_fast_spectral_reaches_about_the_radius_without_rescaling():
+    torch.manual_seed(0)
+    sparse = Dense(800, 800, init=fast_spectral(0.9, connectivity=0.1))
+    assert (sparse.weight != 0).float().mean().item() == pytest.approx(0.1, abs=0.01)
+    assert spectral_radius(sparse) == pytest.approx(0.9, rel=0.05)
+    dense = Dense(800, 800, init=fast_spectral(0.9), dtype=torch.complex64)
+    assert spectral_radius(dense) == pytest.approx(0.9, rel=0.05)
+
+
+def test_inhibitory_units_send_only_negative_weights():
+    torch.manual_seed(0)
+    weight = Dense(10, 10, init=inhibitory(uniform(1.0), 0.3)).weight.detach()
+    assert (weight[:, :3] <= 0).all() and (weight[:, 3:] >= 0).all()
+    most = Dense(90, 90, init=inhibitory(uniform(1.0), 0.7)).weight  # 0.7 * 90 < 63
+    assert (most <= 0).all(0).sum() == 63
+    scaled = Dense(
+        10, 10, init=spectral(inhibitory(uniform(1.0), 0.3), 0.9), dtype=torch.float64
+    )
+    assert spectral_radius(scaled) == pytest.approx(0.9)
+
+
+def test_effective_spectral_radius_mixes_the_identity_by_the_leak():
+    ring = Dense(5, 5, init=cycle(0.7))
+    assert effective_spectral_radius(ring, 0.5) == pytest.approx(1 - 0.5 * 0.3)
+    assert effective_spectral_radius(ring, 1.0) == pytest.approx(0.7)
+    leak = torch.tensor([0.2, 0.4, 0.6, 0.8, 1.0])
+    jacobian = torch.diag(1 - leak) + leak[:, None] * ring.weight.detach()
+    expected = torch.linalg.eigvals(jacobian.double()).abs().max().item()
+    assert effective_spectral_radius(ring, leak) == pytest.approx(expected)
 
 
 def test_diagonal_applies_its_bound():
@@ -227,6 +336,24 @@ INVALID = {
         "listed twice",
     ),
     "unknown form": (lambda: SkewCoupling([2] * 3, pairs="rnig"), "'ring'"),
+    "bernoulli p": (lambda: bernoulli(1.5), r"\[0, 1\]"),
+    "uneven input blocks": (lambda: Dense(2, 5, init=block_input()), "multiple"),
+    "no clusters": (lambda: cluster(0), ">= 1"),
+    "cluster p": (lambda: cluster(3, p_in=1.5), r"\[0, 1\]"),
+    "uneven clusters": (lambda: Dense(10, 10, init=cluster(3)), "multiple"),
+    "odd neighbours": (lambda: small_world(3), "even"),
+    "rewire p": (lambda: small_world(2, rewire=-0.1), r"\[0, 1\]"),
+    "too few units": (lambda: Dense(4, 4, init=small_world(4)), "more units"),
+    "fast spectral rho": (lambda: fast_spectral(0.0), "rho"),
+    "no connectivity": (lambda: fast_spectral(0.9, connectivity=0.0), r"\(0, 1\]"),
+    "sparse connectivity": (lambda: sparse(uniform(1.0), 0.0), r"\(0, 1\]"),
+    "no degree": (lambda: fixed_degree(uniform(1.0), 0), ">= 1"),
+    "degree direction": (lambda: fixed_degree(uniform(1.0), 1, "both"), "direction"),
+    "degree too large": (
+        lambda: Dense(3, 4, init=fixed_degree(uniform(1.0), 4)),
+        "at most 3",
+    ),
+    "inhibitory fraction": (lambda: inhibitory(uniform(1.0), 1.5), r"\[0, 1\]"),
 }
 
 

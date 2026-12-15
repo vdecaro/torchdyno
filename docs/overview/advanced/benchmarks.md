@@ -17,10 +17,31 @@ and optional validation loaders, the task, and the washout. Any iterable of
 | [`mackey_glass_benchmark()`][torchdyno.benchmark.mackey_glass_benchmark] | forecast the Mackey-Glass delay equation |
 | [`narma_benchmark()`][torchdyno.benchmark.narma_benchmark] | predict the output of a NARMA system from its random input |
 | [`memory_capacity_benchmark()`][torchdyno.benchmark.memory_capacity_benchmark] | recall the input of each of the last steps, scored by memory capacity |
+| [`forecasting_benchmark()`][torchdyno.benchmark.forecasting_benchmark] | forecast any series given as a tensor |
 | [`ucr_benchmark()`][torchdyno.benchmark.ucr_benchmark] | classify a UCR or UEA dataset read from local files |
 
 The synthetic ones are cut into contiguous train, validation and evaluation
-segments. [`ucr_benchmark()`][torchdyno.benchmark.ucr_benchmark] reads the archives'
+segments. [`forecasting_benchmark()`][torchdyno.benchmark.forecasting_benchmark] turns
+the series of any of these generators into a forecasting task:
+
+- the maps [`henon_map()`][torchdyno.benchmark.henon_map] and
+    [`logistic_map()`][torchdyno.benchmark.logistic_map];
+- the flows [`rossler()`][torchdyno.benchmark.rossler],
+    [`multiscroll()`][torchdyno.benchmark.multiscroll],
+    [`doublescroll()`][torchdyno.benchmark.doublescroll],
+    [`rabinovich_fabrikant()`][torchdyno.benchmark.rabinovich_fabrikant] and
+    [`lorenz96()`][torchdyno.benchmark.lorenz96];
+- the Kuramoto-Sivashinsky equation,
+    [`kuramoto_sivashinsky()`][torchdyno.benchmark.kuramoto_sivashinsky];
+- the superimposed sines of the MSO tasks, [`mso()`][torchdyno.benchmark.mso].
+
+```python
+from torchdyno.benchmark import forecasting_benchmark, rossler
+
+data = forecasting_benchmark(rossler(3000), "rossler", target_delay=5, washout=100)
+```
+
+[`ucr_benchmark()`][torchdyno.benchmark.ucr_benchmark] reads the archives'
 `.tsv` and `.ts` files, given the folder the archive was extracted to:
 
 ```python

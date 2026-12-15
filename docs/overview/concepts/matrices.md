@@ -64,35 +64,56 @@ all pairs, `"ring"` or an explicit list of `(i, j)` pairs.
 
 An initialiser is a callable that fills a tensor in place, as in
 `torch.nn.init`, so every `torch.nn.init` function works as one.
-TorchDyno adds five that build on it.
+TorchDyno adds these, some of which wrap another initialiser.
 
 | Initialiser | Draws |
 |---|---|
 | [`uniform()`][torchdyno.matrices.uniform] | `U(-scale, scale)`; `scale` may be a tensor that broadcasts to the matrix, e.g. one per input column |
 | [`normal()`][torchdyno.matrices.normal] | `N(0, std²)`, with the same option of a tensor of scales |
 | [`polar()`][torchdyno.matrices.polar] | complex entries `r e^(iθ)`, the modulus `r` and the phase `θ` uniform on their ranges, e.g. the eigenvalues of a complex diagonal reservoir |
+| [`bernoulli()`][torchdyno.matrices.bernoulli] | `+1` with probability `p`, else `-1` |
 | [`cycle()`][torchdyno.matrices.cycle] | a ring: unit `i` feeds unit `i + 1`, every connection of one weight |
+| [`line()`][torchdyno.matrices.line] | a delay line: the ring without the connection that closes it |
+| [`cluster()`][torchdyno.matrices.cluster] | equal groups of units, connected with probability `p_in` inside a group and `p_out` across |
+| [`small_world()`][torchdyno.matrices.small_world] | a Watts-Strogatz graph: a ring lattice of `neighbours`, each link rewired with probability `rewire` |
+| [`sparse()`][torchdyno.matrices.sparse] | the draw of another initialiser, each entry kept with probability `connectivity` |
+| [`fixed_degree()`][torchdyno.matrices.fixed_degree] | the draw of another initialiser, with the same number of connections into (or out of) every unit |
+| [`block_input()`][torchdyno.matrices.block_input] | an input matrix whose every input drives its own block of units |
 | [`spectral()`][torchdyno.matrices.spectral] | the draw of another initialiser, rescaled to a spectral radius |
+| [`fast_spectral()`][torchdyno.matrices.fast_spectral] | sparse `U(-a, a)` entries whose spectral radius is about `rho` for a large matrix, with no eigenvalue computed |
+| [`inhibitory()`][torchdyno.matrices.inhibitory] | the magnitudes of another initialiser's draw, negative on the outgoing weights of the first units |
 
 [`spectral()`][torchdyno.matrices.spectral] wraps another initialiser, which is how a
 reservoir gets its spectral radius whatever its sparsity or distribution.
+[`fast_spectral()`][torchdyno.matrices.fast_spectral] skips the eigenvalues, which
+suits reservoirs of thousands of units, at the cost of an approximate radius.
+`cluster()` and `small_world()` take the initialiser of their weights,
+`N(0, 1)` by default.
 Complex matrices draw their real and imaginary parts independently, except
 under [`polar()`][torchdyno.matrices.polar], which draws a modulus and a phase.
 
 ```python
-from torchdyno.matrices import cycle, normal, spectral, spectral_radius, uniform
+from torchdyno.matrices import cycle, normal, sparse, spectral, spectral_radius, uniform
 
 scaled = Dense(3, 100, init=uniform(torch.tensor([1.0, 0.5, 0.1])))
 reservoir = Dense(100, 100, init=spectral(normal(1.0), 0.9))
-sparse = Dense(100, 100, init=spectral(lambda w: nn.init.sparse_(w, 0.9), 0.9))
+thin = Dense(100, 100, init=spectral(sparse(uniform(1.0), 0.1), 0.9))
 ring = Dense(100, 100, init=cycle(0.9))
 print(spectral_radius(reservoir), spectral_radius(ring))  # 0.9 0.9
+
+from torchdyno.matrices import cluster, fast_spectral, fixed_degree, small_world
+
+wired = Dense(100, 100, init=spectral(fixed_degree(normal(1.0), 10), 0.9))
+modular = Dense(90, 90, init=spectral(cluster(3, p_in=0.2, p_out=0.01), 0.9))
+lattice = Dense(100, 100, init=spectral(small_world(4, rewire=0.1), 0.9))
+large = Dense(2000, 2000, init=fast_spectral(0.9, connectivity=0.01))
 ```
 
 !!! note
 
     `spectral` raises `ValueError` when the draw has only zero eigenvalues,
-    such as a delay line, because no scale gives it a spectral radius.
+    such as a [`line()`][torchdyno.matrices.line], because no scale gives it a
+    spectral radius.
     `spectral_radius` returns the largest absolute eigenvalue of any square
     matrix, `nn.Linear` included, to check what an initialiser produced.
 
@@ -146,10 +167,12 @@ print(complex_dense(torch.randn(5, 3)).dtype)  # torch.complex64
 
 ## Reading and updating any matrix
 
-Three functions work on every matrix, an `nn.Linear` included.
+Four functions work on every matrix, an `nn.Linear` included.
 [`to_dense()`][torchdyno.matrices.to_dense] returns `W`;
 [`spectral_radius()`][torchdyno.matrices.spectral_radius] returns its largest absolute
-eigenvalue in double precision; and [`update_()`][torchdyno.matrices.update_] adds an
+eigenvalue in double precision;
+[`effective_spectral_radius()`][torchdyno.matrices.effective_spectral_radius] that of
+`(1 - a) I + a W`, the linearisation of a leaky cell with leak `a`; and [`update_()`][torchdyno.matrices.update_] adds an
 update of the dense `W` as far as the structure allows. The last is what
 local learning rules need: a diagonal takes the diagonal of the update, a
 block-diagonal matrix its blocks and a skew coupling its skew part, so the

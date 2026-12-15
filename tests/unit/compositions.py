@@ -8,6 +8,7 @@ from torchdyno.matrices import (
     Dense,
     Diagonal,
     SkewCoupling,
+    inhibitory,
     normal,
     polar,
     spectral,
@@ -15,12 +16,16 @@ from torchdyno.matrices import (
 )
 from torchdyno.sequence import (
     ClosedFormCell,
+    Concat,
+    Delays,
     EulerCell,
     Gate,
     LeakyCell,
     LeakyDiagonal,
     LeakyField,
+    LIFCell,
     LinearDiagonalCell,
+    Monomials,
     OscillatorCell,
     Recurrent,
     RingDiagonal,
@@ -64,6 +69,36 @@ def reservoir(features=2, size=16, leak=0.5, rho=0.9, dtype=torch.float32):
                 features, size, init=uniform(0.9), bias=uniform(0.9), dtype=dtype
             ),
             recurrent=Dense(size, size, init=spectral(uniform(1.0), rho), dtype=dtype),
+            leak=leak,
+        )
+    )
+
+
+def es2n(features=2, size=16, proximity=0.1, rho=0.9, dtype=torch.float32):
+    return Recurrent(
+        LeakyCell(
+            input=Dense(
+                features, size, init=uniform(0.9), bias=uniform(0.9), dtype=dtype
+            ),
+            recurrent=Dense(size, size, init=spectral(uniform(1.0), rho), dtype=dtype),
+            leak=proximity,
+            retain=Dense(size, size, init=nn.init.orthogonal_, dtype=dtype),
+        )
+    )
+
+
+def lif(features=2, size=16, leak=0.2, inhibition=0.2, dtype=torch.float32):
+    return Recurrent(
+        LIFCell(
+            input=Dense(
+                features, size, init=uniform(1.0), bias=uniform(0.5), dtype=dtype
+            ),
+            recurrent=Dense(
+                size,
+                size,
+                init=spectral(inhibitory(uniform(1.0), inhibition), 1.0),
+                dtype=dtype,
+            ),
             leak=leak,
         )
     )
@@ -127,10 +162,16 @@ def cfc(features=2, size=8, units=8, dtype=torch.float32):
     )
 
 
+def nvar(steps=2, stride=1, order=2):
+    return nn.Sequential(Delays(steps, stride), Concat(nn.Identity(), Monomials(order)))
+
+
 COMPOSITIONS = {
     "adadiag": adadiag,
     "scn": scn,
     "reservoir": reservoir,
+    "es2n": es2n,
+    "lif": lif,
     "lru": lru,
     "paralesn": paralesn,
     "s4d": s4d,

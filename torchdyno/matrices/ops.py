@@ -71,6 +71,29 @@ def spectral_radius(matrix: nn.Module) -> float:
 
 
 @torch.no_grad()
+def effective_spectral_radius(matrix: nn.Module, leak: float | Tensor) -> float:
+    """The spectral radius of ``(1 - a) I + a W``, a leaky integrator's linearisation.
+
+    From Jaeger et al., "Optimization and applications of echo state networks
+    with leaky-integrator neurons" (2007): for
+    [`LeakyCell`][torchdyno.sequence.LeakyCell] with a tanh activation, it is the
+    Jacobian's at the origin, so below 1 the zero state is stable.
+
+    Args:
+        matrix: the recurrent matrix ``W``, square.
+        leak: the leak rate ``a``: a constant, or one per unit.
+
+    Returns:
+        The spectral radius, computed in double precision.
+    """
+    w = to_dense(matrix)
+    w = w.to(torch.complex128 if w.is_complex() else torch.float64)
+    a = torch.as_tensor(leak, dtype=w.dtype, device=w.device).expand(w.shape[0])
+    jacobian = torch.diag(1 - a) + a[:, None] * w
+    return torch.linalg.eigvals(jacobian).abs().max().item()
+
+
+@torch.no_grad()
 def update_(matrix: nn.Module, delta: Tensor) -> None:
     """Add ``delta`` to ``W`` as far as the matrix's structure allows, in place.
 

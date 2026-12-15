@@ -11,7 +11,9 @@ from torchdyno.readout import (
 )
 from torchdyno.sequence import (
     Concat,
+    Delays,
     Diff,
+    Lag,
     RandomConv,
     Recurrent,
     Reverse,
@@ -70,6 +72,60 @@ def test_diff_is_absent_at_the_first_step():
     torch.testing.assert_close(out[1:], x[1:] - x[:-1])
     torch.testing.assert_close(Mean()(out), (x[1:] - x[:-1]).mean(0))
     torch.testing.assert_close(Last()(out), x[-1] - x[-2])
+
+
+def test_delays_stack_strided_copies_newest_first():
+    x = torch.randn(6, 2, 3)
+    out = Delays(3, stride=2)(x)
+    assert out.shape == (6, 2, 9)
+    torch.testing.assert_close(out[..., :3], x)
+    torch.testing.assert_close(out[4:, :, 3:6], x[2:4])
+    torch.testing.assert_close(out[4:, :, 6:], x[:2])
+    assert (out[:2, :, 3:] == 0).all() and (out[:4, :, 6:] == 0).all()
+    padded = Delays(2)(torch.cat([torch.full((1, 2, 3), torch.nan), x]))
+    assert padded[0].isnan().all()
+    torch.testing.assert_close(padded[1:], Delays(2)(x))
+    with pytest.raises(ValueError, match="steps and stride"):
+        Delays(0)
+
+
+def test_lag_delays_a_link_between_layers():
+    torch.manual_seed(0)
+    x = torch.randn(6, 2, 3)
+    late = Lag(2)(x)
+    torch.testing.assert_close(late[2:], x[:4])
+    assert (late[:2] == 0).all()
+    torch.testing.assert_close(late, Delays(3)(x)[..., 6:])
+    first = Recurrent(SumCell())
+    link = nn.Sequential(first, Lag(3), Recurrent(SumCell()))
+    torch.testing.assert_close(link(x), link[2](Lag(3)(first(x))))
+    padded = Lag(1)(torch.cat([x, torch.full((1, 2, 3), torch.nan)]))
+    assert padded[-1].isnan().all()
+    torch.testing.assert_close(padded[:-1], Lag(1)(x))
+    with pytest.raises(ValueError, match="steps"):
+        Lag(0)
+
+
+@pytest.mark.parametrize("make", [Lag, Delays])
+@pytest.mark.parametrize("size", [1, 2, 5])
+def test_delaying_layers_carry_their_last_steps_until_reset(make, size):
+    torch.manual_seed(0)
+    x = torch.randn(10, 2, 3, requires_grad=True)
+    padded = x.masked_fill(torch.rand(10, 2, 1) < 0.2, torch.nan)
+    layer = make(4, carry=True)
+    chunks = [layer(chunk) for chunk in padded.split(size)]
+    whole = make(4)(padded)
+    torch.testing.assert_close(torch.cat(chunks), whole, equal_nan=True)
+    assert not layer.state.requires_grad
+    with pytest.raises(ValueError, match="reset_state"):
+        layer(x[:, :1])
+    layer.reset_state()
+    torch.testing.assert_close(layer(padded), whole, equal_nan=True)
+
+
+def test_a_layer_without_delay_carries_nothing():
+    layer, x = Delays(1, carry=True), torch.randn(8, 2, 3)
+    torch.testing.assert_close(torch.cat([layer(x[:4]), layer(x[4:])]), x)
 
 
 LAYERS = {
