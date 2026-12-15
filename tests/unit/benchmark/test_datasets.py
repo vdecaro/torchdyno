@@ -188,6 +188,26 @@ def test_kuramoto_sivashinsky_conserves_the_mean_and_stays_bounded():
         kuramoto_sivashinsky(10, n=64, start=torch.zeros(32))
 
 
+def test_kuramoto_sivashinsky_follows_the_equation():
+    n, m, h = 32, 4.0, 0.005
+    k = torch.arange(n // 2 + 1, dtype=torch.float64) / m
+    k[-1] = 0
+
+    def field(u):  # -u_xx - u_xxxx - (u²)_x / 2
+        linear = (k**2 - k**4) * torch.fft.rfft(u)
+        return torch.fft.irfft(linear - 0.5j * k * torch.fft.rfft(u**2), n=n)
+
+    x = 2 * math.pi * torch.arange(1, n + 1, dtype=torch.float64) / n
+    u = torch.cos(x) * (1 + torch.sin(x))
+    for _ in range(1000):  # plain Runge-Kutta 4, in steps small enough to be stable
+        k1 = field(u)
+        k2 = field(u + h / 2 * k1)
+        k3 = field(u + h / 2 * k2)
+        u = u + h / 6 * (k1 + 2 * k2 + 2 * k3 + field(u + h * k3))
+    solved = kuramoto_sivashinsky(20, n=n, m=m, dt=0.25)[-1].double()
+    torch.testing.assert_close(solved, u, rtol=0, atol=1e-4)
+
+
 def test_mso_adds_the_first_k_sines():
     t = torch.arange(50, dtype=torch.float64)
     expected = torch.sin(0.2 * t) + torch.sin(0.311 * t)
