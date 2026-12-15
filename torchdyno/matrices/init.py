@@ -411,7 +411,8 @@ def fast_spectral(rho: float, connectivity: float = 1.0) -> Init:
     for recurrent neural networks" (2020): each entry exists with probability
     ``connectivity`` and is drawn from ``U(-a, a)``, with ``a = rho sqrt(3 /
     (connectivity n))``, so the eigenvalues of a large ``n x n`` matrix fill the
-    disc of radius ``rho``. Unlike [`spectral()`][torchdyno.matrices.spectral] it
+    disc of radius ``rho``. Complex parts are drawn independently, with ``a``
+    divided by ``sqrt(2)``. Unlike [`spectral()`][torchdyno.matrices.spectral] it
     computes no eigenvalue, which suits matrices too large for that; the
     smaller the matrix, the rougher the radius.
 
@@ -432,9 +433,10 @@ def fast_spectral(rho: float, connectivity: float = 1.0) -> Init:
         raise ValueError(f"connectivity must be in (0, 1], got {connectivity}.")
 
     def init(tensor: Tensor) -> Tensor:
-        bound = rho * math.sqrt(3 / (connectivity * tensor.shape[0]))
+        parts = 2 if tensor.is_complex() else 1
+        bound = rho * math.sqrt(3 / (parts * connectivity * tensor.shape[0]))
         with torch.no_grad():
-            nn.init.uniform_(tensor, -bound, bound)
+            nn.init.uniform_(_real(tensor), -bound, bound)
             kept = torch.rand(tensor.shape, device=tensor.device) < connectivity
             return tensor.mul_(kept)
 

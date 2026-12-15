@@ -163,6 +163,8 @@ def test_fast_spectral_reaches_about_the_radius_without_rescaling():
     sparse = Dense(800, 800, init=fast_spectral(0.9, connectivity=0.1))
     assert (sparse.weight != 0).float().mean().item() == pytest.approx(0.1, abs=0.01)
     assert spectral_radius(sparse) == pytest.approx(0.9, rel=0.05)
+    dense = Dense(800, 800, init=fast_spectral(0.9), dtype=torch.complex64)
+    assert spectral_radius(dense) == pytest.approx(0.9, rel=0.05)
 
 
 def test_inhibitory_units_send_only_negative_weights():
