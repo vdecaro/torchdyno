@@ -83,9 +83,11 @@ def test_maps_follow_their_equations_and_stay_bounded():
     assert henon_map(2)[:, 0].tolist() == pytest.approx([1.0, 1 - 1.4])
     assert henon_map(2)[1, 1].item() == pytest.approx(0.3)
     assert henon_map(2000).abs().max() < 1.5
-    assert logistic_map(1).item() == pytest.approx(3.9 * 0.5 * 0.5)
-    series = logistic_map(2000)
-    assert series.shape == (2000,) and 0 < series.min() < series.max() < 1
+    assert logistic_map(1, start=0.5).item() == pytest.approx(3.9 * 0.5 * 0.5)
+    for r in (3.9, 4.0):
+        series = logistic_map(2000, r=r)
+        assert series.shape == (2000,) and 0 < series.min() < series.max() < 1
+        assert series[-200:].std() > 0.1  # still moving
     with pytest.raises(ValueError, match="start"):
         logistic_map(10, start=1.5)
 

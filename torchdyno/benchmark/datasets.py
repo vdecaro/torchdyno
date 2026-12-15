@@ -153,7 +153,7 @@ def henon_map(
     return torch.tensor(points)
 
 
-def logistic_map(length: int, r: float = 3.9, start: float = 0.5) -> torch.Tensor:
+def logistic_map(length: int, r: float = 3.9, start: float = 0.1) -> torch.Tensor:
     """Iterate the logistic map ``x' = r x (1 - x)``; ``r = 3.9`` is chaotic.
 
     From May, "Simple mathematical models with very complicated dynamics" (1976).
@@ -161,7 +161,8 @@ def logistic_map(length: int, r: float = 3.9, start: float = 0.5) -> torch.Tenso
     Args:
         length: number of steps.
         r: the growth rate.
-        start: the initial ``x``, in ``(0, 1)``.
+        start: the initial ``x``, in ``(0, 1)``; with ``r = 4``, 0.5 falls to
+            zero in two steps and stays there.
 
     Returns:
         The ``(length,)`` series after each step.
